@@ -1,0 +1,445 @@
+# PLANNING — Jornada de Almuerzo Gratis 🍽️
+
+> Planificación previa al desarrollo. Este documento explica **cómo pienso el problema, qué decisiones tomo y por qué**, y cómo organizo el trabajo de los 7 días.
+> Se actualiza durante el desarrollo: las decisiones que cambien quedan registradas en la sección [Registro de decisiones](#11-registro-de-decisiones-adr).
+
+---
+
+## 1. Entendimiento del problema
+
+Un restaurante regala almuerzos en un evento masivo. Hoy el gerente pide platos uno por uno: la cocina elige una receta al azar, pide ingredientes a la bodega y, si faltan, alguien va a la plaza de mercado. **En un evento masivo eso no escala.**
+
+**Objetivo:** automatizar el 100% del flujo, del clic del gerente a la entrega del plato, y darle al gerente (no técnico) una vista **en tiempo real** de la operación.
+
+**Por qué importa:** en Colombia los restaurantes operan con márgenes bajos y el inventario es donde más se pierde dinero. Necesitan **visibilidad diaria, no un reporte a fin de mes**. Este sistema muestra en vivo qué se pide, qué se consume y qué se compra.
+
+### 1.1 Requisitos funcionales
+
+| # | Requisito |
+|---|---|
+| RF1 | El gerente pide **X platos** con un botón (soporta alta demanda). |
+| RF2 | La cocina asigna una **receta aleatoria** de 6 a cada plato. |
+| RF3 | Cada plato pide sus ingredientes a la bodega (stock inicial: **5 de cada uno**). |
+| RF4 | Si falta un ingrediente, se **compra en la plaza** hasta completar (`quantitySold = 0` → no disponible, reintentar). |
+| RF5 | El plato se entrega **solo con todos los ingredientes**; al prepararlo se descuentan del inventario. |
+| RF6 | La UI muestra: órdenes en preparación, inventario, historial de compras, historial de pedidos y recetas con ingredientes. |
+| RF7 | Funcionalidad de **IA** integrada y funcional en el despliegue. |
+
+### 1.2 Requisitos no funcionales
+
+| # | Requisito | Cómo lo cumplo |
+|---|---|---|
+| RNF1 | Escalable y robusto ante muchos pedidos | Comunicación asíncrona con colas; Lambdas que escalan solas; DLQ |
+| RNF2 | Arquitectura de microservicios | Servicios independientes, cada uno con su schema y su cola; solo se comunican por eventos |
+| RNF3 | Automatización total | Ningún paso requiere intervención manual después del clic |
+| RNF4 | Persistencia que sobrevive reinicios | PostgreSQL administrado (Neon) |
+| RNF5 | Sin Express, Nest ni frameworks similares | Handlers de Lambda en TypeScript puro |
+| RNF6 | Despliegue público sin costo | AWS (cuotas gratuitas) + Neon (plan gratuito) |
+| RNF7 | Repo listo para un equipo | Monorepo por servicios, IaC, tests, CI, convenciones documentadas |
+
+### 1.3 Supuestos
+
+- Un solo restaurante y una sola bodega, pero el modelo incluye `warehouse_id` para soportar varias sedes a futuro.
+- La plaza de mercado siempre termina vendiendo el ingrediente si se reintenta; `0` es una falta temporal, no permanente.
+- Cada plato se prepara de forma independiente: no hay prioridad entre pedidos ni garantía de orden de entrega (FIFO no es requisito).
+- El gerente es el único usuario de la UI; no hay autenticación de usuarios finales (ver [Seguridad](#8-seguridad)).
+- Zona horaria de la operación: `America/Bogota`.
+
+### 1.4 Fuera de alcance (trabajo futuro)
+
+Costos y *food cost* (la plaza no devuelve precios), pagos, mesas, meseros, múltiples sedes, WhatsApp y app móvil nativa.
+
+---
+
+## 2. Recetas
+
+Seis recetas definidas por mí, todas usando solo ingredientes de la lista oficial:
+
+| ID | Receta | Ingredientes (cantidad) |
+|---|---|---|
+| `R1` | Ensalada de pollo | chicken ×1, lettuce ×2, tomato ×1, lemon ×1 |
+| `R2` | Hamburguesa con queso | meat ×1, cheese ×1, lettuce ×1, tomato ×1, onion ×1, ketchup ×1 |
+| `R3` | Arroz con pollo | rice ×2, chicken ×1, onion ×1, tomato ×1 |
+| `R4` | Papas gratinadas con carne | potato ×2, cheese ×1, meat ×1, ketchup ×1 |
+| `R5` | Pollo al limón con papas | chicken ×1, lemon ×2, potato ×2, onion ×1 |
+| `R6` | Papa rellena | potato ×1, meat ×1, onion ×1, cheese ×1 |
+
+**Observación:** con 5 unidades iniciales por ingrediente, la bodega se agota después de pocos platos. **La plaza de mercado es parte del camino normal, no la excepción**, y el diseño lo trata así.
+
+---
+
+## 3. Arquitectura
+
+### 3.1 Vista general
+
+Microservicios **serverless orientados a eventos** en AWS. Cada servicio tiene sus propias Lambdas, su propio schema en PostgreSQL y su propia cola SQS. Los servicios **nunca leen la base de datos de otro**: se comunican solo publicando eventos.
+
+```mermaid
+flowchart LR
+    UI[Dashboard<br/>S3 + CloudFront] -->|HTTP| APIGW[API Gateway]
+
+    APIGW --> ORD[orders-service]
+    APIGW --> WH[warehouse-service]
+    APIGW --> MKT[market-service]
+    APIGW --> KIT[kitchen-service]
+    APIGW --> AI[ai-service]
+
+    ORD -- order.created --> BUS((SNS<br/>event bus))
+    KIT -- ingredients.requested<br/>order.preparing / order.delivered --> BUS
+    WH  -- ingredients.reserved<br/>ingredients.missing --> BUS
+    MKT -- ingredients.purchased --> BUS
+
+    BUS --> QK[[kitchen-queue]] --> KIT
+    BUS --> QW[[warehouse-queue]] --> WH
+    BUS --> QM[[market-queue]] --> MKT
+    BUS --> QO[[orders-queue]] --> ORD
+
+    MKT -->|HTTP + reintentos| FM[(Plaza de mercado<br/>API externa)]
+    AI -->|tool use| LLM[(API de Claude)]
+
+    ORD --- DB[(PostgreSQL · Neon<br/>schema por servicio)]
+    KIT --- DB
+    WH --- DB
+    MKT --- DB
+```
+
+**Patrón de comunicación:** *fan-out* con **SNS + SQS**. Cada servicio publica en un único topic y se suscribe con su propia cola, filtrando solo los eventos que le interesan (*subscription filter policies*). Agregar un servicio nuevo no obliga a modificar a quien publica.
+
+**Lectura en clave Alegra:** cada evento es un **desencadenante** y cada servicio ejecuta una **acción**, el mismo modelo *trigger → action* de sus integraciones.
+
+### 3.2 Servicios y responsabilidades
+
+| Servicio | Responsabilidad | Publica | Consume | API (lectura para la UI) |
+|---|---|---|---|---|
+| `orders-service` | Recibir pedidos del gerente y proyectar el estado de cada orden | `order.created` | `order.recipe_assigned`, `ingredients.missing`, `order.preparing`, `order.delivered` | `POST /orders`, `GET /orders`, `GET /orders/stats` |
+| `kitchen-service` | Asignar receta aleatoria, pedir ingredientes, preparar y entregar | `order.recipe_assigned`, `ingredients.requested`, `order.preparing`, `order.delivered` | `order.created`, `ingredients.reserved` | `GET /recipes` |
+| `warehouse-service` | Inventario: reservar/descontar ingredientes de forma atómica, recibir compras | `ingredients.reserved`, `ingredients.missing` | `ingredients.requested`, `ingredients.purchased` | `GET /inventory`, `GET /inventory/movements` |
+| `market-service` | Comprar en la plaza con reintentos y registrar cada intento | `ingredients.purchased` | `ingredients.missing` | `GET /purchases` |
+| `ai-service` | Agente para el gerente (consultas en lenguaje natural + acciones con confirmación) | — | — (lee vía APIs de los otros servicios) | `POST /ai/ask`, `POST /ai/drafts/:id/confirm` |
+
+### 3.3 Flujo de un plato
+
+```mermaid
+sequenceDiagram
+    actor G as Gerente
+    participant O as orders
+    participant K as kitchen
+    participant W as warehouse
+    participant M as market
+    participant P as Plaza (API)
+
+    G->>O: POST /orders { quantity: 50 }
+    O->>O: crea 50 órdenes (PENDING)
+    O-->>K: order.created ×50
+    K->>K: receta aleatoria
+    K-->>W: ingredients.requested
+    alt hay stock suficiente
+        W->>W: descuenta TODOS en una transacción
+        W-->>K: ingredients.reserved
+        K-->>O: order.preparing → order.delivered
+    else falta algo
+        W-->>M: ingredients.missing { tomato: 2 }
+        loop hasta completar
+            M->>P: comprar tomato
+            P-->>M: quantitySold (0..n)
+        end
+        M-->>W: ingredients.purchased
+        W->>W: suma stock y reintenta la reserva
+    end
+```
+
+### 3.4 Estados de una orden
+
+Inspirados en las comandas de Alegra POS Restobar (*Por iniciar → Preparando → Finalizados*), extendidos con los pasos de bodega y plaza:
+
+```
+PENDING → WAITING_INGREDIENTS → BUYING → PREPARING → DELIVERED
+ (Por iniciar)                          (Preparando)  (Finalizado)
+```
+
+`BUYING` puede alternar con `WAITING_INGREDIENTS` si la compra no alcanza para todos los pedidos que esperan el mismo ingrediente.
+
+---
+
+## 4. Datos
+
+### 4.1 Elección de base de datos por servicio
+
+La decisión se toma **según el patrón de acceso de cada servicio**:
+
+| Servicio | Patrón de acceso | Base | Por qué |
+|---|---|---|---|
+| `warehouse` | Descuentos concurrentes de varios ingredientes por plato | PostgreSQL | Transacción: se descuentan **todos o ninguno** |
+| `orders` | Listar por estado y fecha, contar, paginar | PostgreSQL | Filtros, orden y agregaciones flexibles con SQL |
+| `market` | Insertar intentos de compra, agregar por ingrediente | PostgreSQL | Reportes para el dashboard y la IA |
+| `kitchen` | Leer recetas (catálogo fijo), registrar asignaciones | PostgreSQL | Catálogo pequeño y relacional |
+
+**Una sola instancia, un schema y un usuario por servicio.** Cada usuario solo tiene permisos sobre su schema, así que un servicio no puede leer las tablas de otro aunque compartan instancia (patrón *database-per-service* en versión económica).
+
+**Evolución futura:** si el inventario se volviera un cuello de botella por concurrencia, se movería a DynamoDB con escrituras condicionales (persistencia políglota).
+
+### 4.2 Por qué Neon y no RDS
+
+- RDS en una VPC obliga a poner las Lambdas en la VPC, y sin **NAT Gateway** (de pago) pierden internet: `market-service` no podría llamar a la plaza.
+- Dejar RDS público abierto a cualquier IP es mala práctica de seguridad.
+- Neon es PostgreSQL serverless con endpoint TLS y *pooler* incluido, plan gratuito, y se crea **en la misma región de AWS** que las Lambdas para minimizar latencia.
+- **En producción real:** RDS/Aurora + RDS Proxy dentro de una VPC.
+
+### 4.3 Modelo (borrador)
+
+```sql
+-- orders
+orders.orders (id uuid pk, batch_id uuid, status text, recipe_id text null,
+               created_at timestamptz, updated_at timestamptz, delivered_at timestamptz null)
+orders.processed_messages (message_id text pk, processed_at timestamptz)
+
+-- kitchen
+kitchen.recipes (id text pk, name text)
+kitchen.recipe_ingredients (recipe_id text fk, ingredient text, quantity int)
+kitchen.assignments (order_id uuid pk, recipe_id text, assigned_at timestamptz)
+kitchen.processed_messages (...)
+
+-- warehouse
+warehouse.inventory (warehouse_id text, ingredient text, quantity int check (quantity >= 0),
+                     updated_at timestamptz, primary key (warehouse_id, ingredient))
+warehouse.movements (id bigserial pk, warehouse_id text, ingredient text,
+                     type text /* INITIAL | PURCHASE | CONSUMPTION */, quantity int,
+                     order_id uuid null, created_at timestamptz)
+warehouse.processed_messages (...)
+
+-- market
+market.purchases (id bigserial pk, order_id uuid, ingredient text, requested int,
+                  quantity_sold int, attempt int, created_at timestamptz)
+market.processed_messages (...)
+```
+
+`warehouse.movements` replica la idea de **"Ajustes de inventario" de Alegra**: no solo el stock actual, sino cada entrada y salida. Sirve de historial, auditoría y fuente de datos para la IA.
+
+### 4.4 Formato de los eventos
+
+```json
+{
+  "eventId": "uuid",
+  "type": "ingredients.missing",
+  "version": 1,
+  "occurredAt": "2026-11-13T15:04:05.000Z",
+  "correlationId": "orderId",
+  "payload": { "orderId": "uuid", "missing": [{ "ingredient": "tomato", "quantity": 2 }] }
+}
+```
+
+`correlationId` permite seguir un plato a través de todos los servicios en los logs.
+
+---
+
+## 5. Decisiones clave de robustez
+
+| Riesgo | Solución |
+|---|---|
+| Dos platos gastan el mismo stock al tiempo | `UPDATE ... SET quantity = quantity - $n WHERE quantity >= $n` dentro de **una transacción por plato**; ingredientes en **orden alfabético** para evitar *deadlocks*; `CHECK (quantity >= 0)` como red de seguridad |
+| SQS entrega un mensaje dos veces | **Idempotencia**: `INSERT INTO processed_messages ... ON CONFLICT DO NOTHING` antes de procesar |
+| Un mensaje falla siempre | **DLQ** por cola (`maxReceiveCount: 3`) + alarma |
+| La plaza devuelve 0 o menos de lo necesario | Reintento con **backoff exponencial + jitter** reprogramando el mensaje en SQS (no bucles largos dentro de la Lambda); se registra cada intento |
+| Saturar la API de la plaza con la avalancha | **Concurrencia reservada** en la Lambda de `market-service` (p. ej. 5) |
+| Un lote de mensajes con uno malo | `reportBatchItemFailures`: solo se reintenta el mensaje que falló |
+| Agotar conexiones de PostgreSQL | Pool fuera del handler con `max: 1` + URL *pooled* de Neon |
+| Pedido masivo bloquea la API | `POST /orders` solo inserta y publica en lote (`PublishBatch`), responde `202 Accepted` |
+
+### 5.1 Pendiente de validar (día 1)
+
+Probar el endpoint de la plaza antes de programar `market-service`: método HTTP (GET/POST), formato exacto de la respuesta, rango de `quantitySold`, frecuencia de ceros y si hay límite de peticiones (429).
+
+---
+
+## 6. Interfaz (dashboard del gerente)
+
+Principio rector, tomado de Alegra: **"lo hacemos fácil y práctico"**. Una acción principal, estados claros, nada técnico a la vista.
+
+```
+┌─────────────┬─────────────┬─────────────┬─────────────┐
+│ En prepar.  │ Entregados  │ Compras hoy │ Agotados    │  ← KPIs
+├─────────────┴─────────────┴─────────────┴─────────────┤
+│  [ Cantidad: 50 ]  [ 🍽 Pedir platos ]                 │  ← acción principal
+├────────────────────────────┬──────────────────────────┤
+│ Inventario (barras)        │ Órdenes en vivo (kanban) │
+├────────────────────────────┴──────────────────────────┤
+│ Historial compras | Historial pedidos | Recetas (tabs) │
+└────────────────────────────────────────────────────────┘
+                                     [✨ Asistente] ← IA
+```
+
+- **Kanban** de órdenes por estado; las tarjetas se mueven solas.
+- **Verde/rojo solo para estados** (con stock / agotado, compra exitosa / fallida).
+- **Estados vacíos con acción** ("Aún no hay pedidos. Pide tu primer lote").
+- Historiales con **filtro, paginación y exportar CSV**.
+- **Mobile-first**: el gerente puede estar mirando desde el celular en pleno evento.
+- **Tiempo real:** *polling* cada 2 s, pausado si la pestaña está oculta. Mejora futura: API Gateway WebSocket.
+- Stack: React + Vite + TypeScript, desplegado en S3 + CloudFront.
+
+---
+
+## 7. Inteligencia artificial
+
+### 7.1 Problema que resuelve
+
+El gerente no técnico necesita respuestas rápidas en pleno evento ("¿qué se está agotando?", "¿por qué hay pedidos esperando?") sin navegar tablas. Inspirado en **Alegra Bot** (IA dentro del producto) y **Alegra MCP** (IA fuera del producto).
+
+### 7.2 Diseño
+
+- **Agente con *tool use*:** el modelo no inventa cifras; elige una herramienta, el backend la ejecuta contra los servicios y el modelo redacta con datos reales.
+- **Tools de lectura:** `get_inventory`, `get_orders_summary(from, to)`, `get_purchase_history(ingredient?)`, `get_recipes`.
+- **Tool de acción con confirmación (*human-in-the-loop*):** `propose_order(dishes)` crea un **borrador**; el pedido real solo se crea cuando el gerente confirma con un clic (`POST /ai/drafts/:id/confirm`). La IA nunca ejecuta sola una acción con efectos.
+- **Respuestas estructuradas:** `{ text, table? }` → la UI pinta tablas exportables.
+- **Sugerencias** de preguntas en el estado vacío del chat.
+- **Trazabilidad:** cada *tool call* queda en logs (tool, input, duración, `conversationId`).
+- **Alcance acotado:** solo datos del restaurante; límites de tamaño de entrada y de pasos del agente.
+
+### 7.3 Bonus (solo si el núcleo está desplegado)
+
+**Servidor MCP** que expone las **mismas tools** (una sola fuente de verdad), para consultar la operación desde Claude, Cursor u otro cliente MCP. El SDK de MCP es una librería de protocolo, no un framework HTTP.
+
+---
+
+## 8. Seguridad
+
+- Secretos (URL de la base, API key del modelo) en **SSM Parameter Store**, nunca en el repo.
+- Un usuario de base de datos **por servicio**, con permisos solo sobre su schema.
+- Roles IAM de **mínimo privilegio** por Lambda (CDK `grant*`).
+- Validación de entrada en cada endpoint (`quantity` entero entre 1 y 500).
+- **Rate limiting / throttling** en API Gateway para proteger el botón de pedidos y el endpoint de IA.
+- CORS restringido al dominio de CloudFront.
+- La app es pública por requisito del reto; en producción iría detrás de autenticación (p. ej. Cognito).
+
+---
+
+## 9. Calidad, pruebas y observabilidad
+
+- **TypeScript estricto**, ESLint + Prettier, *conventional commits*.
+- **Unitarias (Vitest):** selección de receta, cálculo de faltantes, backoff, validaciones.
+- **Integración:** transacción de inventario contra PostgreSQL real (contenedor local), idempotencia, concurrencia (N reservas simultáneas no dejan stock negativo).
+- **E2E:** pedir X platos en el entorno desplegado y esperar que todos lleguen a `DELIVERED`.
+- **Prueba de carga:** 200 platos de golpe; medir tiempo hasta la última entrega y revisar que la DLQ quede vacía.
+- **CI (GitHub Actions):** lint + tests en cada push y PR.
+- **Observabilidad:** logs JSON estructurados con `correlationId`, métricas de duración (`dbMs`, `marketMs`), alarma si la DLQ recibe mensajes.
+
+---
+
+## 10. Estructura del repositorio
+
+```
+.
+├── docs/
+│   ├── PLANNING.md            ← este documento
+│   ├── ARCHITECTURE.md        ← diagramas y decisiones detalladas
+│   └── AI.md                  ← anexo de IA
+├── infra/                     ← AWS CDK (TypeScript), un stack por servicio
+├── services/
+│   ├── orders/   (src/handlers, src/domain, src/infra, test/)
+│   ├── kitchen/
+│   ├── warehouse/
+│   ├── market/
+│   └── ai/
+├── packages/
+│   └── shared/                ← tipos de eventos, logger, cliente de DB, errores
+├── web/                       ← dashboard (React + Vite)
+├── db/migrations/             ← SQL por schema
+├── .github/workflows/ci.yml
+└── README.md
+```
+
+Cada servicio separa **dominio** (reglas puras, testeables sin AWS) de **infraestructura** (SQS, SNS, PostgreSQL). Así la lógica se prueba rápido y el proveedor se puede cambiar sin tocar las reglas.
+
+---
+
+## 11. Registro de decisiones (ADR)
+
+| # | Decisión | Alternativas | Motivo |
+|---|---|---|---|
+| ADR-01 | Serverless en AWS | Microservicios en Docker sobre EC2 | PLUS del reto, stack de Alegra, escala sola, menor riesgo de costo |
+| ADR-02 | SNS + SQS (fan-out) | Llamadas HTTP directas; EventBridge | Desacople, absorbe picos, cada servicio con su cola y DLQ. EventBridge es alternativa válida |
+| ADR-03 | PostgreSQL en Neon | DynamoDB; RDS | Transacciones y SQL para reportes; evita VPC + NAT de pago |
+| ADR-04 | Un schema y usuario por servicio | Una base por servicio | Aislamiento real sin multiplicar costos |
+| ADR-05 | AWS CDK en TypeScript | Serverless Framework | Deseable en la vacante, mismo lenguaje que el código |
+| ADR-06 | Polling cada 2 s | API Gateway WebSocket; SSE | Lambda no mantiene conexiones; suficiente para un gerente |
+| ADR-07 | Agente con tools + confirmación | Chatbot sin datos; IA que ejecuta sola | Respuestas con datos reales; ninguna acción sin aprobación humana |
+
+---
+
+## 12. Plan de trabajo (7 días)
+
+### Día 1 — Planificación y base desplegada
+- [ ] `PLANNING.md` (este documento) — **primer commit del repo**
+- [ ] Probar la API de la plaza (método, respuesta, ceros, rate limit) y documentar resultados
+- [ ] Monorepo: workspaces, TypeScript, ESLint, Prettier, Vitest
+- [ ] Neon: proyecto en la misma región que AWS, schemas, usuarios y migraciones
+- [ ] CDK: stack base (API Gateway + una Lambda que lee de PostgreSQL) **desplegado**
+- [ ] CI con GitHub Actions
+
+### Día 2 — Pedidos y cocina
+- [ ] `packages/shared`: tipos de eventos, logger, cliente de DB, idempotencia
+- [ ] SNS topic + colas con DLQ y filtros
+- [ ] `orders-service`: `POST /orders` (202 + publicación en lote), `GET /orders`, proyección de estados
+- [ ] `kitchen-service`: catálogo de recetas, asignación aleatoria, `GET /recipes`
+- [ ] Tests unitarios del dominio
+
+### Día 3 — Bodega y plaza (flujo completo)
+- [ ] `warehouse-service`: transacción de reserva, movimientos, recepción de compras, `GET /inventory`
+- [ ] `market-service`: compra con backoff + jitter, concurrencia reservada, `GET /purchases`
+- [ ] Tests de integración: concurrencia sin stock negativo, idempotencia
+- [ ] **Hito:** pedir 50 platos y verlos llegar a `DELIVERED`
+
+### Día 4 — Dashboard
+- [ ] KPIs, botón de pedido, kanban de órdenes, inventario
+- [ ] Historiales (compras y pedidos) con filtro, paginación y CSV; vista de recetas
+- [ ] Polling, estados vacíos, responsive
+- [ ] Despliegue en S3 + CloudFront
+
+### Día 5 — IA
+- [ ] `ai-service`: agente con tools de lectura y `propose_order` con confirmación
+- [ ] Panel del asistente en la UI con sugerencias y tablas exportables
+- [ ] Logs de trazabilidad de *tool calls*, límites y validaciones
+- [ ] `docs/AI.md`
+
+### Día 6 — Calidad
+- [ ] E2E y prueba de carga (200 platos); ajustar concurrencia y tiempos
+- [ ] Alarma de DLQ, revisión de logs y métricas
+- [ ] Prueba de usuario con otra persona y correcciones de UX
+- [ ] Revisión de seguridad (IAM, CORS, throttling, secretos)
+
+### Día 7 — Documentación y entrega
+- [ ] `README.md`: problema, demo, arquitectura, cómo correrlo, decisiones, uso de IA en el desarrollo
+- [ ] `docs/ARCHITECTURE.md`
+- [ ] Revisión final con el enunciado (checklist de entregables)
+- [ ] Repo privado + `scouting@alegra.com` como colaborador
+- [ ] Entrega **por el formulario del correo**
+- [ ] *Opcional:* servidor MCP
+
+**Colchón:** si un día se atrasa, se recorta primero el bonus (MCP), luego WebSocket y luego la prueba de carga formal. El núcleo (flujo completo + UI + IA funcional + despliegue) no se negocia.
+
+---
+
+## 13. Riesgos
+
+| Riesgo | Probabilidad | Impacto | Mitigación |
+|---|---|---|---|
+| Configuración de AWS/CDK consume tiempo | Media | Alto | Despliegue de punta a punta el día 1 |
+| La plaza tiene límites o comportamiento inesperado | Media | Alto | Probarla el día 1; concurrencia reservada; backoff |
+| Costos inesperados en AWS | Baja | Alto | Alarma de presupuesto (AWS Budgets) el día 1; sin NAT ni recursos por hora |
+| La base "dormida" hace lenta la primera carga | Alta | Bajo | Aceptado; documentado; "despertar" antes de la demo |
+| El alcance de la IA crece demasiado | Media | Medio | Tools acotadas; MCP solo como bonus |
+
+---
+
+## 14. Uso de IA en el desarrollo
+
+Uso asistentes de IA (Claude) como parte del flujo de trabajo: investigación del dominio y del producto de Alegra, revisión de decisiones de arquitectura, generación y revisión de tests, y documentación. Las decisiones finales y la revisión del código son mías. Al final del proyecto documentaré en el README dónde aportó más y dónde hubo que corregirla.
+
+---
+
+## 15. Checklist de entregables
+
+- [ ] URL de la aplicación desplegada
+- [ ] URL del repositorio privado (con `scouting@alegra.com` como colaborador)
+- [ ] `docs/PLANNING.md`
+- [ ] Anexos: `docs/AI.md` y `docs/ARCHITECTURE.md`
+- [ ] Enviado por el formulario del correo inicial
