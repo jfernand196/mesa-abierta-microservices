@@ -2,6 +2,7 @@ import path from "node:path";
 import { Duration, RemovalPolicy, Stack, type StackProps } from "aws-cdk-lib";
 import { HttpMethod, HttpRoute, HttpRouteKey, type IHttpApi } from "aws-cdk-lib/aws-apigatewayv2";
 import { HttpLambdaIntegration } from "aws-cdk-lib/aws-apigatewayv2-integrations";
+import { PolicyStatement } from "aws-cdk-lib/aws-iam";
 import { Architecture, Runtime } from "aws-cdk-lib/aws-lambda";
 import { NodejsFunction } from "aws-cdk-lib/aws-lambda-nodejs";
 import { LogGroup, RetentionDays } from "aws-cdk-lib/aws-logs";
@@ -55,9 +56,14 @@ export class OrdersStack extends Stack {
       },
     });
 
-    StringParameter.fromSecureStringParameterAttributes(this, "OrdersDbPassword", {
+    // Política explícita en vez de grantRead: grantRead también da GetParameterHistory
+    // (expone contraseñas anteriores), GetParameters y DescribeParameters, que no se usan.
+    const password = StringParameter.fromSecureStringParameterAttributes(this, "OrdersDbPassword", {
       parameterName: props.db.passwordParameter,
-    }).grantRead(listOrders);
+    });
+    listOrders.addToRolePolicy(
+      new PolicyStatement({ actions: ["ssm:GetParameter"], resources: [password.parameterArn] }),
+    );
 
     // La ruta vive en este stack: OrdersStack depende de ApiStack y no al revés.
     new HttpRoute(this, "ListOrdersRoute", {

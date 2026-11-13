@@ -62,9 +62,25 @@ describe("OrdersStack", () => {
     expect(policies).toHaveLength(1);
     const statements = JSON.stringify(policies[0]);
 
-    expect(statements).toContain("ssm:GetParameter");
     expect(statements).toContain(":parameter/alegra-free-lunch/db/orders-password");
     expect(statements).not.toMatch(/kitchen|warehouse|market|direct-url/);
+  });
+
+  it("solo concede ssm:GetParameter, sin historial ni listados", () => {
+    const actions = Object.values(orders.findResources("AWS::IAM::Policy")).flatMap((policy) =>
+      (
+        policy as { Properties: { PolicyDocument: { Statement: { Action: string | string[] }[] } } }
+      ).Properties.PolicyDocument.Statement.flatMap((s) => s.Action),
+    );
+
+    expect(actions.filter((a) => a.startsWith("ssm:"))).toEqual(["ssm:GetParameter"]);
+    for (const forbidden of [
+      "ssm:GetParameterHistory",
+      "ssm:GetParameters",
+      "ssm:DescribeParameters",
+    ]) {
+      expect(actions).not.toContain(forbidden);
+    }
   });
 
   it("expone GET /orders", () => {
