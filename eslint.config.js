@@ -42,13 +42,35 @@ export default defineConfig(
                 "pg",
                 "pg/*",
                 "@aws-sdk/*",
+                "@alegra-free-lunch/shared/db",
+                "@alegra-free-lunch/shared/db/*",
                 "**/infra",
                 "**/infra/*",
                 "**/handlers",
                 "**/handlers/*",
               ],
               message:
-                "El dominio no depende de pg, AWS, infra ni handlers (CLAUDE.md: src/domain son reglas puras).",
+                "El dominio no depende de pg, AWS, shared/db, infra ni handlers (CLAUDE.md: src/domain son reglas puras).",
+            },
+          ],
+        },
+      ],
+    },
+  },
+
+  // La entrada principal de shared es pura: lo que use pg o AWS va en shared/db.
+  {
+    files: ["packages/shared/src/**/*.ts"],
+    ignores: ["packages/shared/src/db/**"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              group: ["pg", "pg/*", "@aws-sdk/*", "**/db", "**/db/*"],
+              message:
+                "La entrada principal de shared es pura (la importa src/domain); esto va en src/db.",
             },
           ],
         },
