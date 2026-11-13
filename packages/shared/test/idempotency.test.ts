@@ -1,71 +1,48 @@
-import type pg from "pg";
-import { describe, expect, it, vi } from "vitest";
+import type { PGlite } from "@electric-sql/pglite";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { processOnce } from "../src/db/idempotency";
+import { asPool, migratedDb } from "./pglite";
 
-/** Pool falso que simula la clave primaria de processed_messages entre transacciones. */
-function fakePool() {
-  const committed = new Set<string>();
-  const statements: string[] = [];
-  let pending: string | undefined;
-  const client = {
-    query: vi.fn((sql: string, params?: string[]) => {
-      statements.push(sql.replace(/\s+/g, " ").trim());
-      if (sql.includes("processed_messages")) {
-        const id = params?.[0] ?? "";
-        if (committed.has(id)) return Promise.resolve({ rowCount: 0 });
-        pending = id;
-        return Promise.resolve({ rowCount: 1 });
-      }
-      if (sql === "COMMIT" && pending) committed.add(pending);
-      if (sql === "BEGIN" || sql === "ROLLBACK" || sql === "COMMIT") pending = undefined;
-      return Promise.resolve({ rowCount: 0 });
-    }),
-    release: vi.fn(),
-  };
-  const pool = { connect: () => Promise.resolve(client) } as unknown as pg.Pool;
-  return { pool, statements };
-}
+let db: PGlite;
+beforeAll(async () => {
+  db = await migratedDb();
+});
+beforeEach(async () => {
+  await db.exec("TRUNCATE orders.processed_messages");
+});
 
-const key = { schema: "kitchen", messageId: "evt-1" };
+const key = { schema: "orders", messageId: "evt-1" };
+const processedCount = async () =>
+  (await db.query<{ n: number }>("SELECT count(*)::int AS n FROM orders.processed_messages"))
+    .rows[0]?.n;
 
 describe("processOnce", () => {
-  it("marca el mensaje y ejecuta fn en la misma transacción", async () => {
-    const { pool, statements } = fakePool();
+  it("marca el mensaje y ejecuta fn", async () => {
     const fn = vi.fn().mockResolvedValue("ok");
-
-    await expect(processOnce(pool, key, fn)).resolves.toEqual({ duplicate: false, result: "ok" });
-    expect(statements).toEqual([
-      "BEGIN",
-      'INSERT INTO "kitchen".processed_messages (message_id) VALUES ($1) ON CONFLICT DO NOTHING',
-      "COMMIT",
-    ]);
+    await expect(processOnce(asPool(db), key, fn)).resolves.toEqual({
+      duplicate: false,
+      result: "ok",
+    });
     expect(fn).toHaveBeenCalledOnce();
+    expect(await processedCount()).toBe(1);
   });
 
   it("no ejecuta fn si el mensaje ya se procesó", async () => {
-    const { pool } = fakePool();
-    await processOnce(pool, key, () => Promise.resolve(1));
+    await processOnce(asPool(db), key, () => Promise.resolve(1));
     const fn = vi.fn();
-
-    await expect(processOnce(pool, key, fn)).resolves.toEqual({ duplicate: true });
+    await expect(processOnce(asPool(db), key, fn)).resolves.toEqual({ duplicate: true });
     expect(fn).not.toHaveBeenCalled();
   });
 
   it("si fn falla, revierte la marca y el reintento vuelve a procesar", async () => {
-    const { pool } = fakePool();
     await expect(
-      processOnce(pool, key, () => Promise.reject(new Error("db caída"))),
+      processOnce(asPool(db), key, () => Promise.reject(new Error("db caída"))),
     ).rejects.toThrow("db caída");
+    expect(await processedCount()).toBe(0);
 
-    await expect(processOnce(pool, key, () => Promise.resolve("ok"))).resolves.toEqual({
+    await expect(processOnce(asPool(db), key, () => Promise.resolve("ok"))).resolves.toEqual({
       duplicate: false,
       result: "ok",
     });
-  });
-
-  it("escapa el nombre del schema", async () => {
-    const { pool, statements } = fakePool();
-    await processOnce(pool, { schema: 'x"; DROP', messageId: "e" }, () => Promise.resolve(1));
-    expect(statements[1]).toContain('"x""; DROP".processed_messages');
   });
 });

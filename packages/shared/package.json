@@ -12,6 +12,7 @@
     "pg": "^8.23.1"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.5.16",
     "@types/aws-lambda": "^8.10.164",
     "@types/pg": "^8.23.1"
   }
