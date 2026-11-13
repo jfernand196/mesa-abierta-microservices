@@ -1,6 +1,7 @@
 import pg from "pg";
 import type { DomainEvent } from "../events";
 import { logger } from "../logger";
+import type { ServiceName } from "../services";
 import { withTransaction } from "./transaction";
 
 /**
@@ -11,7 +12,7 @@ export type PublishEvents = (events: readonly DomainEvent[]) => Promise<void>;
 
 export interface OutboxOptions {
   /** Schema del servicio, con su tabla `outbox`. */
-  schema: string;
+  schema: ServiceName;
   /** Sin `publish`, el servicio no publica eventos y `emit` falla. */
   publish?: PublishEvents;
 }
@@ -69,7 +70,7 @@ export async function transactWithOutbox<T>(
 
 async function markPublished(
   db: pg.Pool | pg.PoolClient,
-  schema: string,
+  schema: ServiceName,
   events: readonly DomainEvent[],
 ): Promise<void> {
   await db.query(

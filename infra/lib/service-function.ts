@@ -6,7 +6,8 @@ import { NodejsFunction } from "aws-cdk-lib/aws-lambda-nodejs";
 import { LogGroup, RetentionDays } from "aws-cdk-lib/aws-logs";
 import { StringParameter } from "aws-cdk-lib/aws-ssm";
 import type { Construct } from "constructs";
-import { dbConfig, type ServiceName } from "./config";
+import type { ServiceName } from "@alegra-free-lunch/shared";
+import { dbConfig } from "./config";
 
 const repoRoot = path.resolve(import.meta.dirname, "../..");
 

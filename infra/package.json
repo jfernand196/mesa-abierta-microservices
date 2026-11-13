@@ -9,5 +9,8 @@
     "constructs": "^10.8.1",
     "esbuild": "^0.28.2",
     "tsx": "^4.23.15"
+  },
+  "dependencies": {
+    "@alegra-free-lunch/shared": "^0.0.0"
   }
 }
