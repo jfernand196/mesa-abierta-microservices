@@ -7,6 +7,8 @@ description: Procedimiento para agregar un microservicio al monorepo (carpetas, 
 
 Referencia viva: `services/orders` e `infra/lib/orders-stack.ts`. Diseño: `docs/PLANNING.md` (§3.2 eventos por servicio, §4.3 modelo, §4.4 contrato, §5 robustez). Convenciones: `CLAUDE.md`. `<svc>` es el nombre corto (`kitchen`, `warehouse`…).
 
+> **Pendiente del día 2:** el paso 6 (colas y consumidores) y el uso de `shared/db` (hoy solo `getPool` para lecturas, sin transacciones) se actualizan con el primer consumidor real del día 2. Hasta entonces, no los tomes como un patrón probado.
+
 1. **Carpetas**: `services/<svc>/src/{domain,infra,handlers}` y `services/<svc>/test`. El dominio no importa `pg`, `@aws-sdk/*`, `infra` ni `handlers` (ESLint lo bloquea). Los handlers se escriben como fábrica con dependencias inyectadas (`createListOrdersHandler`) y exportan `handler` ya cableado.
 2. **Workspace**: `services/<svc>/package.json` con `"name": "@alegra-free-lunch/<svc>"`, `"private": true` y `"type": "module"`. Después, `npm install -w services/<svc> @alegra-free-lunch/shared@0.0.0` y `npm install -D -w services/<svc> @types/aws-lambda`. Las respuestas HTTP usan `jsonResponse` y `errorResponse` de `shared`.
 3. **Migración nueva** en `db/migrations/<YYYYMMDDHHMMSS>_<svc>_schema.sql`, con `-- migrate:up` / `-- migrate:down`. **Nunca edites una migración aplicada.** Copia el patrón de `20261113000000_initial_schema.sql`:
