@@ -32,3 +32,4 @@ Convenciones técnicas del proyecto. El diseño completo y las decisiones están
 - Secretos solo en SSM Parameter Store, nunca en el repo ni en archivos `.env` versionados.
 - No ejecutes `cdk deploy`, `cdk destroy` ni cambios en Neon sin pedirme confirmación.
 - Las decisiones que cambien el planning se registran como ADR en `docs/PLANNING.md`.
+- SOLID, DRY y clean code con la regla de tres: no abstraigas nada que hoy no se repita o no se vaya a repetir en la tarea siguiente; duplicar dos veces es aceptable, a la tercera se extrae a `packages/shared` o a una construcción de CDK.
