@@ -214,12 +214,15 @@ La decisión se toma **según el patrón de acceso de cada servicio**:
 orders.orders (id uuid pk, batch_id uuid, status text, recipe_id text null,
                created_at timestamptz, updated_at timestamptz, delivered_at timestamptz null)
 orders.processed_messages (message_id text pk, processed_at timestamptz)
+orders.outbox (event_id uuid pk, event jsonb, created_at timestamptz,
+               published_at timestamptz null)  -- ADR-11
 
 -- kitchen
 kitchen.recipes (id text pk, name text)
 kitchen.recipe_ingredients (recipe_id text fk, ingredient text, quantity int)
 kitchen.assignments (order_id uuid pk, recipe_id text, assigned_at timestamptz)
 kitchen.processed_messages (...)
+kitchen.outbox (...)
 
 -- warehouse
 warehouse.inventory (warehouse_id text, ingredient text, quantity int check (quantity >= 0),
@@ -228,11 +231,13 @@ warehouse.movements (id bigserial pk, warehouse_id text, ingredient text,
                      type text /* INITIAL | PURCHASE | CONSUMPTION */, quantity int,
                      order_id uuid null, created_at timestamptz)
 warehouse.processed_messages (...)
+warehouse.outbox (...)
 
 -- market
 market.purchases (id bigserial pk, order_id uuid, ingredient text, requested int,
                   quantity_sold int, attempt int, created_at timestamptz)
 market.processed_messages (...)
+market.outbox (...)
 ```
 
 `warehouse.movements` replica la idea de **"Ajustes de inventario" de Alegra**: no solo el stock actual, sino cada entrada y salida. Sirve de historial, auditoría y fuente de datos para la IA.
@@ -282,16 +287,17 @@ market.processed_messages (...)
 
 ## 5. Decisiones clave de robustez
 
-| Riesgo                                      | Solución                                                                                                                                                                                                            |
-| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Dos platos gastan el mismo stock al tiempo  | `UPDATE ... SET quantity = quantity - $n WHERE quantity >= $n` dentro de **una transacción por plato**; ingredientes en **orden alfabético** para evitar _deadlocks_; `CHECK (quantity >= 0)` como red de seguridad |
-| SQS entrega un mensaje dos veces            | **Idempotencia**: `INSERT INTO processed_messages ... ON CONFLICT DO NOTHING` con el `eventId`, en la **misma transacción** que el trabajo (`processOnce`)                                                          |
-| Un mensaje falla siempre                    | **DLQ** por cola (`maxReceiveCount: 3`) + alarma                                                                                                                                                                    |
-| La plaza devuelve 0 o menos de lo necesario | Reintento con **backoff exponencial + jitter** reprogramando el mensaje en SQS (no bucles largos dentro de la Lambda); se registra cada intento                                                                     |
-| Saturar la API de la plaza con la avalancha | **Concurrencia reservada** en la Lambda de `market-service` (p. ej. 5)                                                                                                                                              |
-| Un lote de mensajes con uno malo            | `reportBatchItemFailures`: solo se reintenta el mensaje que falló                                                                                                                                                   |
-| Agotar conexiones de PostgreSQL             | Pool fuera del handler con `max: 1` + URL _pooled_ de Neon                                                                                                                                                          |
-| Pedido masivo bloquea la API                | `POST /orders` solo inserta y publica en lote (`PublishBatch`), responde `202 Accepted`                                                                                                                             |
+| Riesgo                                          | Solución                                                                                                                                                                                                            |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Dos platos gastan el mismo stock al tiempo      | `UPDATE ... SET quantity = quantity - $n WHERE quantity >= $n` dentro de **una transacción por plato**; ingredientes en **orden alfabético** para evitar _deadlocks_; `CHECK (quantity >= 0)` como red de seguridad |
+| SQS entrega un mensaje dos veces                | **Idempotencia**: `INSERT INTO processed_messages ... ON CONFLICT DO NOTHING` con el `eventId`, en la **misma transacción** que el trabajo (`processOnce`)                                                          |
+| El evento no sale aunque el trabajo se confirmó | **Outbox transaccional** por schema, publicación tras el COMMIT y barrido de paso + respaldo cada hora (ADR-11)                                                                                                     |
+| Un mensaje falla siempre                        | **DLQ** por cola (`maxReceiveCount: 3`) + alarma                                                                                                                                                                    |
+| La plaza devuelve 0 o menos de lo necesario     | Reintento con **backoff exponencial + jitter** reprogramando el mensaje en SQS (no bucles largos dentro de la Lambda); se registra cada intento                                                                     |
+| Saturar la API de la plaza con la avalancha     | **Concurrencia reservada** en la Lambda de `market-service` (p. ej. 5)                                                                                                                                              |
+| Un lote de mensajes con uno malo                | `reportBatchItemFailures`: solo se reintenta el mensaje que falló                                                                                                                                                   |
+| Agotar conexiones de PostgreSQL                 | Pool fuera del handler con `max: 1` + URL _pooled_ de Neon                                                                                                                                                          |
+| Pedido masivo bloquea la API                    | `POST /orders` solo inserta y publica en lote (`PublishBatch`), responde `202 Accepted`                                                                                                                             |
 
 ### 5.1 Validación de la API de la plaza (día 1)
 
@@ -421,18 +427,19 @@ Cada servicio separa **dominio** (reglas puras, testeables sin AWS) de **infraes
 
 ## 11. Registro de decisiones (ADR)
 
-| #      | Decisión                                     | Alternativas                                                     | Motivo                                                                                       |
-| ------ | -------------------------------------------- | ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| ADR-01 | Serverless en AWS                            | Microservicios en Docker sobre EC2                               | PLUS del reto, stack de Alegra, escala sola, menor riesgo de costo                           |
-| ADR-02 | SNS + SQS (fan-out)                          | Llamadas HTTP directas; EventBridge                              | Desacople, absorbe picos, cada servicio con su cola y DLQ. EventBridge es alternativa válida |
-| ADR-03 | PostgreSQL en Neon                           | DynamoDB; RDS                                                    | Transacciones y SQL para reportes; evita VPC + NAT de pago                                   |
-| ADR-04 | Un schema y usuario por servicio             | Una base por servicio                                            | Aislamiento real sin multiplicar costos                                                      |
-| ADR-05 | AWS CDK en TypeScript                        | Serverless Framework                                             | Deseable en la vacante, mismo lenguaje que el código                                         |
-| ADR-06 | Polling cada 2 s                             | API Gateway WebSocket; SSE                                       | Lambda no mantiene conexiones; suficiente para un gerente                                    |
-| ADR-07 | Agente con tools + confirmación              | Chatbot sin datos; IA que ejecuta sola                           | Respuestas con datos reales; ninguna acción sin aprobación humana                            |
-| ADR-08 | TypeScript 6 en todo el repo                 | TS 7; TS 7 + alias a TS 6 para ESLint                            | Una sola versión del compilador; typescript-eslint aún no soporta TS 7 (ver nota)            |
-| ADR-09 | Migraciones con dbmate (SQL puro)            | node-pg-migrate; Prisma/Drizzle; Flyway                          | Un binario sin ORM ni JVM, SQL plano versionado, transacción por migración (ver nota)        |
-| ADR-10 | Proyección de lectura en `dashboard-service` | Una Lambda que lee varios schemas; agregador HTTP sobre las APIs | Un solo `GET /dashboard` sin romper el aislamiento ni multiplicar invocaciones (ver nota)    |
+| #      | Decisión                                     | Alternativas                                                            | Motivo                                                                                                   |
+| ------ | -------------------------------------------- | ----------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| ADR-01 | Serverless en AWS                            | Microservicios en Docker sobre EC2                                      | PLUS del reto, stack de Alegra, escala sola, menor riesgo de costo                                       |
+| ADR-02 | SNS + SQS (fan-out)                          | Llamadas HTTP directas; EventBridge                                     | Desacople, absorbe picos, cada servicio con su cola y DLQ. EventBridge es alternativa válida             |
+| ADR-03 | PostgreSQL en Neon                           | DynamoDB; RDS                                                           | Transacciones y SQL para reportes; evita VPC + NAT de pago                                               |
+| ADR-04 | Un schema y usuario por servicio             | Una base por servicio                                                   | Aislamiento real sin multiplicar costos                                                                  |
+| ADR-05 | AWS CDK en TypeScript                        | Serverless Framework                                                    | Deseable en la vacante, mismo lenguaje que el código                                                     |
+| ADR-06 | Polling cada 2 s                             | API Gateway WebSocket; SSE                                              | Lambda no mantiene conexiones; suficiente para un gerente                                                |
+| ADR-07 | Agente con tools + confirmación              | Chatbot sin datos; IA que ejecuta sola                                  | Respuestas con datos reales; ninguna acción sin aprobación humana                                        |
+| ADR-08 | TypeScript 6 en todo el repo                 | TS 7; TS 7 + alias a TS 6 para ESLint                                   | Una sola versión del compilador; typescript-eslint aún no soporta TS 7 (ver nota)                        |
+| ADR-09 | Migraciones con dbmate (SQL puro)            | node-pg-migrate; Prisma/Drizzle; Flyway                                 | Un binario sin ORM ni JVM, SQL plano versionado, transacción por migración (ver nota)                    |
+| ADR-10 | Proyección de lectura en `dashboard-service` | Una Lambda que lee varios schemas; agregador HTTP sobre las APIs        | Un solo `GET /dashboard` sin romper el aislamiento ni multiplicar invocaciones (ver nota)                |
+| ADR-11 | Outbox transaccional con barrido de paso     | Publicar antes o después del COMMIT; barrido programado cada 1 o 15 min | Solo se publica lo confirmado, sin eventos perdidos ni fantasma y sin gastar la cuota de Neon (ver nota) |
 
 **Nota ADR-06 (día 1).** El dashboard no consulta un endpoint por tabla: un solo `GET /dashboard` devuelve todo lo que muestra la pantalla (KPIs, órdenes activas, inventario, últimas compras y pedidos), con _polling_ cada 2 s que se pausa cuando la pestaña no se ve (`document.hidden`). **Motivo:** con la pestaña abierta todo el día, cada endpoint consultado cada 2 s son ~1.3 millones de invocaciones al mes (30 días × 86 400 s ÷ 2 s), más que la capa gratuita de Lambda (1 millón). Con un solo endpoint el costo y la carga en la base se dividen entre el número de endpoints que habría tenido la pantalla.
 
@@ -448,6 +455,35 @@ Cada servicio separa **dominio** (reglas puras, testeables sin AWS) de **infraes
 - **Stock inicial:** los 5 por ingrediente se cargan antes de que exista cualquier evento, así que la proyección no puede enterarse de ellos. Se siembran en **las dos** migraciones: `warehouse.inventory` y la tabla de inventario de `dashboard`, ambas con 5 por ingrediente y `stock_version = 0`. Como todo cambio real de bodega incrementa la versión, el primer evento de cada ingrediente (versión ≥ 1) reemplaza la siembra. Las dos migraciones llevan un comentario que indica que el 5 viene del enunciado y debe coincidir entre ambas.
 - **Endpoints por servicio:** se mantienen para consultas puntuales que no van por _polling_ (historiales con filtro, paginación y CSV).
 - **IA (ADR-07):** las tools de lectura del agente (`get_inventory`, `get_orders_summary`, `get_purchase_history`) pueden leer de esta misma proyección, a través de la API de `dashboard-service` y no de su schema, en lugar de llamar a tres servicios.
+
+**Nota ADR-11 (día 2).** Confirmar el trabajo en PostgreSQL y publicar el evento en SNS son dos sistemas sin una transacción común. Opciones evaluadas:
+
+| Opción                                                | Qué falla                                                                                                                                                                                                                                     |
+| ----------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Publicar después del COMMIT, sin outbox               | Si SNS falla después del COMMIT, el reintento de SQS ve el mensaje como procesado (`processOnce`) y **el evento se pierde**.                                                                                                                  |
+| Publicar antes del COMMIT, con `eventId` determinista | Si el COMMIT falla después de publicar, el evento publicado describe un trabajo revertido (**fantasma**). El reintento puede calcular otro resultado (el stock cambió) y, con el mismo `eventId`, los consumidores **descartan el correcto**. |
+| **Outbox transaccional** (elegida)                    | Solo se publica lo que quedó confirmado. Costo: una tabla por schema y un mecanismo de barrido para los pendientes.                                                                                                                           |
+
+- **Tabla:** `<svc>.outbox (event_id uuid pk, event jsonb, created_at, published_at null)`, con índice parcial sobre los pendientes; `event` es el sobre completo de §4.4. Cada servicio que publica la crea en su propia migración.
+- **Escritura:** el evento se inserta dentro de `processOnce`, en la misma transacción que el trabajo y la marca de `processed_messages`. `POST /orders` igual: las órdenes y sus `order.created` van en una sola transacción.
+- **Publicación normal:** justo después del COMMIT (`PublishBatch`) y luego se marca `published_at`.
+- **Si esa publicación falla:** el consumidor reporta el mensaje en `batchItemFailures`. SQS lo reintenta, `processOnce` lo ve como duplicado y no repite el trabajo, y el barrido de paso publica el evento atascado. `POST /orders` responde `202` igual (el trabajo quedó confirmado) y su evento sale en el siguiente barrido.
+- **Barrido de paso:** cada invocación de una Lambda del servicio, al empezar, publica los pendientes de su propio outbox con la conexión que ya tiene (`FOR UPDATE SKIP LOCKED`, solo filas con más de 30 s para no competir con la publicación normal de otra invocación en curso).
+- **Respaldo:** un mismo cron de EventBridge Scheduler cada hora en el minuto 0 (`cron(0 * * * ? *)`) para todos los servicios, que corre el mismo barrido. Cubre el caso sin actividad posterior, por ejemplo un `POST /orders` cuya publicación falló y después del cual nada más toca `orders`.
+
+**Costo en Neon.** Plan Free: 100 CU-h por proyecto al mes, y el cómputo se suspende tras 5 min sin actividad. Cálculos con el mínimo de 0,25 CU y un mes de 30 días (720 h):
+
+| Barrido                | Tiempo encendido por el barrido           | CU-h al mes                              | Decisión                                                                                                                                 |
+| ---------------------- | ----------------------------------------- | ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| Programado cada minuto | 720 h: la base nunca pasa 5 min inactiva  | 720 × 0,25 = **180** (180 % de la cuota) | Descartado: la cuota se agota hacia el día 16 (100 ÷ 0,25 = 400 h) y la base queda suspendida el resto del mes.                          |
+| Programado cada 15 min | ~5 de cada 15 min: 240 h                  | 240 × 0,25 = **60** (60 % de la cuota)   | Descartado: gasta la mayoría de la cuota sin nada que barrer, deja 40 CU-h para el uso real y recupera en hasta 15 min.                  |
+| De paso (elegido)      | 0: corre cuando la base ya está despierta | **0**                                    | Una consulta por invocación sobre el índice parcial. Recupera en el siguiente reintento de SQS.                                          |
+| Respaldo cada hora     | ~5 min por hora en el peor caso: 60 h     | 60 × 0,25 = **15** (15 % de la cuota)    | Elegido como red de seguridad. Alineado para que todos los servicios compartan un solo despertar; si la base ya está despierta, no suma. |
+
+- **Consecuencias:** la entrega es _al menos una vez_. Si la Lambda muere entre publicar y marcar `published_at`, o el barrido coincide con una publicación en curso, el evento sale dos veces con el mismo `eventId` y `processOnce` descarta la copia. Con el outbox, un mismo `eventId` siempre describe el mismo trabajo confirmado.
+- **Peor caso de atraso:** una hora, solo si SNS falla justo después del COMMIT y no hay más actividad en el servicio.
+- **Permisos:** todas las Lambdas del servicio barren, incluidas las de lectura, así que todas necesitan `sns:Publish` sobre el topic.
+- **Retención:** los servicios no tienen `DELETE`, así que las filas publicadas se acumulan. El índice parcial mantiene barato el barrido; la limpieza queda como trabajo futuro.
 
 ---
 
