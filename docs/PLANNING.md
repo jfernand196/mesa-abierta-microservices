@@ -245,9 +245,27 @@ market.processed_messages (...)
 | Agotar conexiones de PostgreSQL | Pool fuera del handler con `max: 1` + URL *pooled* de Neon |
 | Pedido masivo bloquea la API | `POST /orders` solo inserta y publica en lote (`PublishBatch`), responde `202 Accepted` |
 
-### 5.1 Pendiente de validar (día 1)
+### 5.1 Validación de la API de la plaza (día 1)
 
-Probar el endpoint de la plaza antes de programar `market-service`: método HTTP (GET/POST), formato exacto de la respuesta, rango de `quantitySold`, frecuencia de ceros y si hay límite de peticiones (429).
+Pruebas con `scripts/probe-farmers-market.mjs` (secuenciales y 30 en paralelo, desde Colombia):
+
+| Caso | Resultado |
+|---|---|
+| `GET ?ingredient=tomato` | `200 { "quantitySold": N }` |
+| Sin `ingredient` | `400 {}` |
+| Ingrediente inválido | `400` |
+| `POST` | `403` |
+| 30 llamadas en paralelo | 30 × `200`, sin 429 ni 5xx |
+| `quantitySold` | 0 a 4, promedio ≈ 2.5; ≈ 17% en 0 |
+| Latencia | p50 ≈ 608 ms, p95 ≈ 647 ms |
+
+**Decisiones:**
+- 4xx (excepto 429) = no reintentable → DLQ. 429, 5xx, timeout y red = reintentable.
+- `quantitySold = 0` es un resultado válido de negocio, no un error.
+- Timeout HTTP 3 s; Lambda 30 s; visibility timeout de la cola 180 s (6× la Lambda).
+- Concurrencia reservada inicial de `market-service`: 5 (≈ 8 compras/s). Se ajusta en la prueba de carga.
+- La plaza es el paso más lento del flujo (~0.6 s por compra): el diseño minimiza llamadas
+  aprovechando que el excedente de cada compra queda en bodega.
 
 ---
 
@@ -368,8 +386,8 @@ Cada servicio separa **dominio** (reglas puras, testeables sin AWS) de **infraes
 ## 12. Plan de trabajo (7 días)
 
 ### Día 1 — Planificación y base desplegada
-- [ ] `PLANNING.md` (este documento) — **primer commit del repo**
-- [ ] Probar la API de la plaza (método, respuesta, ceros, rate limit) y documentar resultados
+- [x] `PLANNING.md` (este documento) — **primer commit del repo**
+- [x] Probar la API de la plaza (método, respuesta, ceros, rate limit) y documentar resultados
 - [ ] Monorepo: workspaces, TypeScript, ESLint, Prettier, Vitest
 - [ ] Neon: proyecto en la misma región que AWS, schemas, usuarios y migraciones
 - [ ] CDK: stack base (API Gateway + una Lambda que lee de PostgreSQL) **desplegado**

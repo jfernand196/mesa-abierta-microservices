@@ -1,0 +1,10 @@
+﻿{
+  "recommendations": [
+    "dbaeumer.vscode-eslint",
+    "esbenp.prettier-vscode",
+    "vitest.explorer",
+    "amazonwebservices.aws-toolkit-vscode",
+    "bierner.markdown-mermaid",
+    "editorconfig.editorconfig"
+  ]
+}

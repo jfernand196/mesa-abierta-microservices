@@ -1,0 +1,6 @@
+﻿# Normaliza los saltos de línea a LF en el repo, sin importar el sistema operativo
+* text=auto eol=lf
+
+# Scripts de Windows sí necesitan CRLF
+*.ps1 text eol=crlf
+*.bat text eol=crlf
