@@ -25,7 +25,8 @@ function serialize(_key: string, value: unknown): unknown {
 /** Logs JSON estructurados, una línea por evento (PLANNING §9). */
 export function createLogger(base: LogFields = {}, write = writeStdout): Logger {
   const log = (level: LogLevel, msg: string, fields?: LogFields) => {
-    const entry = { level, time: new Date().toISOString(), msg, ...base, ...fields };
+    // Al final: ningún campo de base o fields sobrescribe level, time ni msg.
+    const entry = { ...base, ...fields, level, time: new Date().toISOString(), msg };
     write(JSON.stringify(entry, serialize));
   };
   return {

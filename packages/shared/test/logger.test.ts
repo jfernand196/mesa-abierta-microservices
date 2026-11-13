@@ -32,6 +32,16 @@ describe("createLogger", () => {
     expect(lines[1]).not.toHaveProperty("correlationId");
   });
 
+  it("ningún campo sobrescribe level, time ni msg", () => {
+    const lines: Record<string, unknown>[] = [];
+    const log = createLogger({ level: "debug", time: "ayer" }, (line) => {
+      lines.push(JSON.parse(line) as Record<string, unknown>);
+    });
+    log.child({ msg: "del hijo" }).error("real", { level: "info", msg: "de fields" });
+    expect(lines[0]).toMatchObject({ level: "error", msg: "real" });
+    expect(lines[0]?.time).not.toBe("ayer");
+  });
+
   it("serializa los Error con nombre, mensaje y stack", () => {
     const { log, lines } = capture();
     log.error("failed", { error: new TypeError("boom") });
