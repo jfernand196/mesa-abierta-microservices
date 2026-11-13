@@ -2,3 +2,4 @@ package-lock.json
 cdk.out
 coverage
 dist
+.claude/settings.local.json
