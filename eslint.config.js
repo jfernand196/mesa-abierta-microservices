@@ -20,6 +20,42 @@ export default defineConfig(
     },
   },
 
+  // Señales de código difícil de leer: avisan, no bloquean.
+  {
+    rules: {
+      complexity: ["warn", 10],
+      "max-params": ["warn", 4],
+      "max-lines-per-function": ["warn", { max: 60, skipBlankLines: true, skipComments: true }],
+    },
+  },
+
+  // Capas: el dominio son reglas puras, sin base de datos, AWS ni infraestructura del servicio.
+  {
+    files: ["services/*/src/domain/**/*.ts"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              group: [
+                "pg",
+                "pg/*",
+                "@aws-sdk/*",
+                "**/infra",
+                "**/infra/*",
+                "**/handlers",
+                "**/handlers/*",
+              ],
+              message:
+                "El dominio no depende de pg, AWS, infra ni handlers (CLAUDE.md: src/domain son reglas puras).",
+            },
+          ],
+        },
+      ],
+    },
+  },
+
   // Archivos JS (scripts, configs) no están en el tsconfig: sin reglas de tipos.
   {
     files: ["**/*.{js,mjs,cjs}"],
