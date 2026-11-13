@@ -7,7 +7,8 @@
   },
   "workspaces": [
     "packages/*",
-    "services/*"
+    "services/*",
+    "infra"
   ],
   "scripts": {
     "format": "prettier --write .",
@@ -18,7 +19,8 @@
     "test:watch": "vitest",
     "check": "npm run format:check && npm run lint && npm run typecheck && npm test",
     "db:migrate": "node scripts/db-migrate.mjs",
-    "db:set-passwords": "node scripts/db-set-role-passwords.mjs"
+    "db:set-passwords": "node scripts/db-set-role-passwords.mjs",
+    "cdk": "npm exec -w infra -- cdk"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
