@@ -121,7 +121,7 @@ describe("transactWithOutbox", () => {
 describe("processOnce con outbox", () => {
   it("publica lo emitido la primera vez y nada en el duplicado", async () => {
     const publish = fakePublish();
-    const key = { schema: "orders", messageId: "evt-1", publish };
+    const key = { schema: "orders", eventId: "evt-1", publish };
     const event = orderCreated();
 
     await expect(
@@ -136,7 +136,7 @@ describe("processOnce con outbox", () => {
   });
 
   it("si la publicación falla, el reintento sale como duplicado sin repetir el trabajo", async () => {
-    const key = { schema: "orders", messageId: "evt-1" };
+    const key = { schema: "orders", eventId: "evt-1" };
     const work = vi.fn((uow: { emit(e: DomainEvent): void }) => {
       uow.emit(orderCreated());
       return Promise.resolve();

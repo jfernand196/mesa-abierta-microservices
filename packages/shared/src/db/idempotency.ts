@@ -4,9 +4,10 @@ import { transactWithOutbox, type OutboxOptions, type UnitOfWork } from "./outbo
 export interface ProcessOnceKey extends OutboxOptions {
   /**
    * `eventId` del sobre, no el messageId de SQS: si el productor vuelve a publicar el mismo
-   * evento, SNS lo entrega con otro messageId pero el `eventId` es el mismo.
+   * evento, SNS lo entrega con otro messageId pero el `eventId` es el mismo. Se guarda en la
+   * columna `processed_messages.message_id`.
    */
-  messageId: string;
+  eventId: string;
 }
 
 export type ProcessOnceResult<T> =
@@ -22,14 +23,14 @@ const DUPLICATE = Symbol("duplicate");
  */
 export async function processOnce<T>(
   pool: pg.Pool,
-  { messageId, ...outbox }: ProcessOnceKey,
+  { eventId, ...outbox }: ProcessOnceKey,
   fn: (uow: UnitOfWork) => Promise<T>,
 ): Promise<ProcessOnceResult<T>> {
   const { result, published } = await transactWithOutbox(pool, outbox, async (uow) => {
     const { rowCount } = await uow.client.query(
       `INSERT INTO ${pg.escapeIdentifier(outbox.schema)}.processed_messages (message_id)
        VALUES ($1) ON CONFLICT DO NOTHING`,
-      [messageId],
+      [eventId],
     );
     return rowCount === 0 ? DUPLICATE : fn(uow);
   });

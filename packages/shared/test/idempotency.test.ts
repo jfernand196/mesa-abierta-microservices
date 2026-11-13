@@ -11,7 +11,7 @@ beforeEach(async () => {
   await db.exec("TRUNCATE orders.processed_messages");
 });
 
-const key = { schema: "orders", messageId: "evt-1" };
+const key = { schema: "orders", eventId: "evt-1" };
 const processedCount = async () =>
   (await db.query<{ n: number }>("SELECT count(*)::int AS n FROM orders.processed_messages"))
     .rows[0]?.n;
