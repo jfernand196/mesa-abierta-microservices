@@ -2,7 +2,6 @@ import { App } from "aws-cdk-lib";
 import { Match, Template } from "aws-cdk-lib/assertions";
 import { beforeAll, describe, expect, it } from "vitest";
 import { ApiStack } from "../lib/api-stack";
-import { dbConfig } from "../lib/config";
 import { OrdersStack } from "../lib/orders-stack";
 
 let api: Template;
@@ -12,15 +11,7 @@ beforeAll(() => {
   const app = new App();
   const env = { account: "123456789012", region: "us-east-1" };
   const apiStack = new ApiStack(app, "Api", { env });
-  const ordersStack = new OrdersStack(app, "Orders", {
-    env,
-    api: apiStack.api,
-    db: {
-      pooledHostParameter: dbConfig.pooledHostParameter,
-      database: dbConfig.database,
-      passwordParameter: dbConfig.passwordParameter("orders"),
-    },
-  });
+  const ordersStack = new OrdersStack(app, "Orders", { env, api: apiStack.api });
   api = Template.fromStack(apiStack);
   orders = Template.fromStack(ordersStack);
 }, 60_000);
