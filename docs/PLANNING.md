@@ -122,6 +122,23 @@ flowchart LR
 | `dashboard-service` | Proyección de lectura: mantiene, a partir de los eventos, la vista que muestra el dashboard (ADR-10) | —                                                                                      | `order.created`, `order.recipe_assigned`, `order.preparing`, `order.delivered`, `ingredients.reserved`, `ingredients.missing`, `ingredients.purchased` | `GET /dashboard`                                   |
 | `ai-service`        | Agente para el gerente (consultas en lenguaje natural + acciones con confirmación)                   | —                                                                                      | — (lee la proyección vía la API de `dashboard-service`, ADR-10)                                                                                        | `POST /ai/ask`, `POST /ai/drafts/:id/confirm`      |
 
+**Formato de error de la API.** Todos los endpoints responden los errores con la misma forma, para que la UI y el agente de IA los manejen igual:
+
+```json
+{
+  "error": {
+    "code": "VALIDATION_ERROR",
+    "message": "limit debe ser un entero entre 1 y 100",
+    "details": { "field": "limit" }
+  }
+}
+```
+
+- `code`: constante estable para el código cliente (`VALIDATION_ERROR` → 400, `NOT_FOUND` → 404, `INTERNAL_ERROR` → 500).
+- `message`: texto en español para mostrar a una persona.
+- `details`: opcional, contexto estructurado (p. ej. el campo inválido).
+- Un 500 nunca expone el error interno: el detalle va solo a los logs, con el `requestId`.
+
 ### 3.3 Flujo de un plato
 
 ```mermaid
