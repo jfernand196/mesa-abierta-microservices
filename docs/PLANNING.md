@@ -261,10 +261,15 @@ market.processed_messages (...)
 
 `correlationId` permite seguir un plato a través de todos los servicios en los logs.
 
-**Stock en los eventos (_event-carried state transfer_).** Los eventos de bodega llevan el stock resultante, así `dashboard-service` (ADR-10) proyecta el inventario sin consultar a bodega. El contrato queda fijo antes de implementarlo el día 2:
+**Stock en los eventos (_event-carried state transfer_).** Los eventos de bodega llevan el stock resultante, así `dashboard-service` (ADR-10) proyecta el inventario sin consultar a bodega. El contrato queda fijo antes de implementarlo el día 2 (tipos en `packages/shared/src/events.ts`):
 
 | Evento                  | Publica   | `payload`                                                                                                            |
 | ----------------------- | --------- | -------------------------------------------------------------------------------------------------------------------- |
+| `order.created`         | orders    | `orderId`, `batchId`                                                                                                 |
+| `order.recipe_assigned` | kitchen   | `orderId`, `recipeId`                                                                                                |
+| `ingredients.requested` | kitchen   | `orderId`, `recipeId`, `ingredients: [{ ingredient, quantity }]` (bodega no lee el schema de cocina)                 |
+| `order.preparing`       | kitchen   | `orderId` (la hora es `occurredAt`)                                                                                  |
+| `order.delivered`       | kitchen   | `orderId` (la hora es `occurredAt`)                                                                                  |
 | `ingredients.reserved`  | warehouse | `orderId`, `reserved: [{ ingredient, quantity }]`, `stock: [{ ingredient, stockAfter, stockVersion }]`               |
 | `ingredients.missing`   | warehouse | `orderId`, `missing: [{ ingredient, quantity }]` (lo que falta), `stock: [{ ingredient, stockAfter, stockVersion }]` |
 | `ingredients.purchased` | market    | `orderId`, `purchased: [{ ingredient, quantity }]`, **sin** `stockAfter`                                             |

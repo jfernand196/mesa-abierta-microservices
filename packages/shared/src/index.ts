@@ -2,3 +2,11 @@
 // El cliente de base de datos vive en `@alegra-free-lunch/shared/db`.
 export { errorResponse, jsonResponse, type ApiError, type ErrorCode } from "./http";
 export { INGREDIENTS, isIngredient, type Ingredient, type IngredientQuantity } from "./ingredients";
+export {
+  EVENT_TYPES,
+  type DomainEvent,
+  type EventEnvelope,
+  type EventPayloads,
+  type EventType,
+  type StockLevel,
+} from "./events";
