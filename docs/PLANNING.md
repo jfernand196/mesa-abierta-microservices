@@ -83,6 +83,7 @@ flowchart LR
     APIGW --> MKT[market-service]
     APIGW --> KIT[kitchen-service]
     APIGW --> AI[ai-service]
+    APIGW --> DASH[dashboard-service]
 
     ORD -- order.created --> BUS((SNS<br/>event bus))
     KIT -- ingredients.requested<br/>order.preparing / order.delivered --> BUS
@@ -93,14 +94,17 @@ flowchart LR
     BUS --> QW[[warehouse-queue]] --> WH
     BUS --> QM[[market-queue]] --> MKT
     BUS --> QO[[orders-queue]] --> ORD
+    BUS --> QD[[dashboard-queue]] --> DASH
 
     MKT -->|HTTP + reintentos| FM[(Plaza de mercado<br/>API externa)]
     AI -->|tool use| LLM[(API de Claude)]
+    AI -->|lectura vía API| DASH
 
     ORD --- DB[(PostgreSQL · Neon<br/>schema por servicio)]
     KIT --- DB
     WH --- DB
     MKT --- DB
+    DASH --- DB
 ```
 
 **Patrón de comunicación:** _fan-out_ con **SNS + SQS**. Cada servicio publica en un único topic y se suscribe con su propia cola, filtrando solo los eventos que le interesan (_subscription filter policies_). Agregar un servicio nuevo no obliga a modificar a quien publica.
@@ -225,11 +229,32 @@ market.processed_messages (...)
   "version": 1,
   "occurredAt": "2026-11-13T15:04:05.000Z",
   "correlationId": "orderId",
-  "payload": { "orderId": "uuid", "missing": [{ "ingredient": "tomato", "quantity": 2 }] }
+  "payload": {
+    "orderId": "uuid",
+    "missing": [{ "ingredient": "tomato", "quantity": 1 }],
+    "stock": [
+      { "ingredient": "chicken", "stockAfter": 3, "stockVersion": 7 },
+      { "ingredient": "lettuce", "stockAfter": 4, "stockVersion": 5 },
+      { "ingredient": "tomato", "stockAfter": 0, "stockVersion": 9 },
+      { "ingredient": "lemon", "stockAfter": 2, "stockVersion": 4 }
+    ]
+  }
 }
 ```
 
 `correlationId` permite seguir un plato a través de todos los servicios en los logs.
+
+**Stock en los eventos (_event-carried state transfer_).** Los eventos de bodega llevan el stock resultante, así `dashboard-service` (ADR-10) proyecta el inventario sin consultar a bodega. El contrato queda fijo antes de implementarlo el día 2:
+
+| Evento                  | Publica   | `payload`                                                                                                            |
+| ----------------------- | --------- | -------------------------------------------------------------------------------------------------------------------- |
+| `ingredients.reserved`  | warehouse | `orderId`, `reserved: [{ ingredient, quantity }]`, `stock: [{ ingredient, stockAfter, stockVersion }]`               |
+| `ingredients.missing`   | warehouse | `orderId`, `missing: [{ ingredient, quantity }]` (lo que falta), `stock: [{ ingredient, stockAfter, stockVersion }]` |
+| `ingredients.purchased` | market    | `orderId`, `purchased: [{ ingredient, quantity }]`, **sin** `stockAfter`                                             |
+
+- **`stock` cubre todos los ingredientes de la receta**, no solo los faltantes, con el valor al cerrar la transacción. En `ingredients.missing` no se descuenta nada (todo o nada), así que es el stock vigente.
+- **`ingredients.purchased` no lleva stock:** la plaza no es dueña del inventario y no puede conocerlo sin leer el schema de bodega. Bodega suma la compra y reintenta la reserva **en la misma transacción**, y el `ingredients.reserved` o `ingredients.missing` que publica ya trae el stock posterior a la compra.
+- **`stockVersion`** es un entero que crece con cada cambio de ese ingrediente (columna `version` de `warehouse.inventory`, incrementada en el mismo `UPDATE`; se agrega en una migración del día 2). SQS estándar no garantiza orden: la proyección solo aplica un `stockAfter` si su `stockVersion` es mayor que la guardada, así un evento atrasado no pisa uno más nuevo.
 
 ---
 
@@ -358,6 +383,7 @@ El gerente no técnico necesita respuestas rápidas en pleno evento ("¿qué se 
 │   ├── kitchen/
 │   ├── warehouse/
 │   ├── market/
+│   ├── dashboard/             ← proyección de lectura (ADR-10)
 │   └── ai/
 ├── packages/
 │   └── shared/                ← tipos de eventos, logger, cliente de DB, errores
@@ -396,7 +422,7 @@ Cada servicio separa **dominio** (reglas puras, testeables sin AWS) de **infraes
 
 **Nota ADR-10 (día 1).** `GET /dashboard` (nota del ADR-06) necesita datos de `orders`, `warehouse` y `market`. Leer los tres schemas desde una Lambda rompería la regla de que ningún servicio lee el schema de otro, y un agregador que llame a las tres APIs multiplicaría las invocaciones por consulta (1 + 3), justo lo que el ADR-06 quiere evitar. Por eso se crea `dashboard-service`: un servicio con **su propio schema** y su cola SQS, que consume los eventos existentes y mantiene una vista lista para leer (KPIs, órdenes activas, inventario, últimas compras y pedidos). `GET /dashboard` es una sola consulta a un solo schema.
 
-- **Consecuencias:** un consumidor más, idempotente con `processed_messages` como los demás; la vista es eventualmente consistente (cientos de milisegundos de atraso, imperceptibles con _polling_ cada 2 s). Para proyectar el inventario, los eventos de bodega tendrán que incluir el stock resultante de cada ingrediente; se define al implementar.
+- **Consecuencias:** un consumidor más, idempotente con `processed_messages` como los demás; la vista es eventualmente consistente (cientos de milisegundos de atraso, imperceptibles con _polling_ cada 2 s). Para proyectar el inventario, los eventos de bodega llevan el stock resultante de cada ingrediente (contrato en §4.4).
 - **Endpoints por servicio:** se mantienen para consultas puntuales que no van por _polling_ (historiales con filtro, paginación y CSV).
 - **IA (ADR-07):** las tools de lectura del agente (`get_inventory`, `get_orders_summary`, `get_purchase_history`) pueden leer de esta misma proyección, a través de la API de `dashboard-service` y no de su schema, en lugar de llamar a tres servicios.
 

@@ -12,7 +12,7 @@ Convenciones técnicas del proyecto. El diseño completo y las decisiones están
 ## Estructura del monorepo
 
 - `packages/` — código compartido (`shared`: tipos de eventos, logger, cliente de DB, errores)
-- `services/` — un microservicio por carpeta (`orders`, `kitchen`, `warehouse`, `market`, `ai`)
+- `services/` — un microservicio por carpeta (`orders`, `kitchen`, `warehouse`, `market`, `dashboard`, `ai`)
 - `infra/` — AWS CDK, un stack por servicio
 - `web/` — dashboard (React + Vite)
 - `docs/` — planning, arquitectura y anexos
