@@ -1,4 +1,4 @@
-import { errorResponse, jsonResponse } from "@alegra-free-lunch/shared";
+import { errorResponse, jsonResponse, logger } from "@alegra-free-lunch/shared";
 import { getPool } from "@alegra-free-lunch/shared/db";
 import type { APIGatewayProxyEventV2, APIGatewayProxyStructuredResultV2 } from "aws-lambda";
 import { MAX_LIST_LIMIT, parseListLimit, type Order } from "../domain/order";
@@ -23,14 +23,7 @@ export function createListOrdersHandler(deps: ListOrdersDeps) {
       const orders = await deps.listOrders(limit);
       return jsonResponse(200, { orders });
     } catch (error) {
-      console.error(
-        JSON.stringify({
-          level: "error",
-          msg: "list orders failed",
-          requestId: event.requestContext.requestId,
-          error: error instanceof Error ? error.message : String(error),
-        }),
-      );
+      logger.error("list orders failed", { requestId: event.requestContext.requestId, error });
       return errorResponse("INTERNAL_ERROR", "No se pudieron listar las órdenes");
     }
   };

@@ -1,5 +1,6 @@
 import { GetParameterCommand, SSMClient } from "@aws-sdk/client-ssm";
 import pg from "pg";
+import { logger } from "../logger";
 
 export interface DbConfig {
   /** Host pooled de Neon (PgBouncer): las Lambdas nunca usan el host directo. */
@@ -57,9 +58,7 @@ export function createPool(config: DbConfig, password: string): pg.Pool {
   // Neon o PgBouncer pueden cerrar una conexión ociosa mientras la Lambda está congelada:
   // sin este listener, el error de un cliente ocioso tumbaría el proceso.
   pool.on("error", (error) => {
-    console.error(
-      JSON.stringify({ level: "warn", msg: "idle db client error", error: error.message }),
-    );
+    logger.warn("idle db client error", { error });
   });
   return pool;
 }

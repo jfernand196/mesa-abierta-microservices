@@ -56,7 +56,7 @@ describe("list-orders handler", () => {
   });
 
   it("responde 500 sin filtrar el error interno", async () => {
-    vi.spyOn(console, "error").mockImplementation(() => {});
+    const write = vi.spyOn(process.stdout, "write").mockReturnValue(true);
     const listOrders = vi.fn().mockRejectedValue(new Error("password authentication failed"));
     const res = await createListOrdersHandler({ listOrders })(event());
 
@@ -65,5 +65,11 @@ describe("list-orders handler", () => {
       error: { code: "INTERNAL_ERROR", message: "No se pudieron listar las órdenes" },
     });
     expect(res.body).not.toContain("password");
+    // El detalle va solo a los logs, con el requestId (PLANNING §3.2).
+    expect(JSON.parse(String(write.mock.calls[0]?.[0]))).toMatchObject({
+      level: "error",
+      requestId: expect.any(String) as unknown,
+      error: { message: "password authentication failed" },
+    });
   });
 });

@@ -10,3 +10,4 @@ export {
   type EventType,
   type StockLevel,
 } from "./events";
+export { createLogger, logger, type LogFields, type Logger, type LogLevel } from "./logger";
