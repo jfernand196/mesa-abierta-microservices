@@ -381,6 +381,9 @@ Cada servicio separa **dominio** (reglas puras, testeables sin AWS) de **infraes
 | ADR-05 | AWS CDK en TypeScript            | Serverless Framework                   | Deseable en la vacante, mismo lenguaje que el código                                         |
 | ADR-06 | Polling cada 2 s                 | API Gateway WebSocket; SSE             | Lambda no mantiene conexiones; suficiente para un gerente                                    |
 | ADR-07 | Agente con tools + confirmación  | Chatbot sin datos; IA que ejecuta sola | Respuestas con datos reales; ninguna acción sin aprobación humana                            |
+| ADR-08 | TypeScript 6 en todo el repo     | TS 7; TS 7 + alias a TS 6 para ESLint  | Una sola versión del compilador; typescript-eslint aún no soporta TS 7 (ver nota)            |
+
+**Nota ADR-08 (día 1).** El repo empezó con TypeScript 7, pero TS 7 todavía no expone una API de JavaScript (se espera en 7.1) y typescript-eslint la necesita para el lint con tipos; con TS 7 falla con _"typescript-eslint does not support TS 7.0"_. Se evaluó la solución oficial de Microsoft (TS 7 para `tsc` y un alias de `typescript` a `@typescript/typescript6` para las herramientas), pero implica dos compiladores con versiones y comportamientos distintos entre CI, editor y lint. Para un proyecto de este tamaño la velocidad de TS 7 no compensa esa complejidad. Se usa `typescript@~6.0.3` (solo parches, porque typescript-eslint soporta `<6.1.0`). **Se revisa** cuando typescript-eslint soporte TS 7.1+.
 
 ---
 
