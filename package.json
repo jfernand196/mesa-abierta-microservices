@@ -17,10 +17,11 @@
     "typecheck": "tsc",
     "test": "vitest run",
     "test:watch": "vitest",
-    "check": "npm run format:check && npm run lint && npm run typecheck && npm test",
+    "check": "npm run lockfile:check && npm run format:check && npm run lint && npm run typecheck && npm test",
     "db:migrate": "node scripts/db-migrate.mjs",
     "db:set-passwords": "node scripts/db-set-role-passwords.mjs",
-    "cdk": "npm exec -w infra -- cdk"
+    "cdk": "npm exec -w infra -- cdk",
+    "lockfile:check": "node scripts/check-lockfile.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

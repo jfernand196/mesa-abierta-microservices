@@ -24,6 +24,7 @@ Convenciones técnicas del proyecto. El diseño completo y las decisiones están
 - Corre `npm run check` (formato, lint, typecheck y tests) antes de cada commit.
 - Commits pequeños con conventional commits (`feat:`, `fix:`, `chore:`, `docs:`, `test:`, `ci:`).
 - Dependencias con `npm install`, nunca editando `package.json` a mano.
+- Después de cualquier cambio de dependencias, corre `npm run lockfile:check` antes del commit. npm en Windows poda del lockfile dependencias de otras plataformas y `npm ci` falla en CI (Linux); si falla, regenera borrando `node_modules` y `package-lock.json` y corriendo `npm install`.
 - Cada servicio separa `src/domain` (reglas puras, sin AWS) de `src/infra` (SQS, SNS, PostgreSQL); los handlers van en `src/handlers` y los tests en `test/`.
 - Los servicios solo se comunican por eventos; ninguno lee el schema de otro.
 - Todo consumidor de SQS es idempotente (`processed_messages`).
