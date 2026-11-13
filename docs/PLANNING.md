@@ -393,10 +393,10 @@ Cada servicio separa **dominio** (reglas puras, testeables sin AWS) de **infraes
 
 - [x] `PLANNING.md` (este documento) — **primer commit del repo**
 - [x] Probar la API de la plaza (método, respuesta, ceros, rate limit) y documentar resultados
-- [ ] Monorepo: workspaces, TypeScript, ESLint, Prettier, Vitest
+- [x] Monorepo: workspaces, TypeScript, ESLint, Prettier, Vitest
 - [ ] Neon: proyecto en la misma región que AWS, schemas, usuarios y migraciones
 - [ ] CDK: stack base (API Gateway + una Lambda que lee de PostgreSQL) **desplegado**
-- [ ] CI con GitHub Actions
+- [x] CI con GitHub Actions
 
 ### Día 2 — Pedidos y cocina
 
