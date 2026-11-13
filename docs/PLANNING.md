@@ -400,7 +400,7 @@ Cada servicio separa **dominio** (reglas puras, testeables sin AWS) de **infraes
 - [x] Probar la API de la plaza (método, respuesta, ceros, rate limit) y documentar resultados
 - [x] Monorepo: workspaces, TypeScript, ESLint, Prettier, Vitest
 - [x] Neon: proyecto en la misma región que AWS, schemas, usuarios y migraciones
-- [ ] CDK: stack base (API Gateway + una Lambda que lee de PostgreSQL) **desplegado**
+- [x] CDK: stack base (API Gateway + una Lambda que lee de PostgreSQL) **desplegado**
 - [x] CI con GitHub Actions
 
 ### Día 2 — Pedidos y cocina
