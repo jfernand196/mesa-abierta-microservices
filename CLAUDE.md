@@ -1,0 +1,33 @@
+# CLAUDE.md
+
+Convenciones técnicas del proyecto. El diseño completo y las decisiones están en `docs/PLANNING.md`.
+
+## Stack
+
+- Node.js + TypeScript estricto: TypeScript 6, no TS 7 (ver ADR-08)
+- AWS Lambda, SNS + SQS (fan-out), PostgreSQL en Neon, AWS CDK en TypeScript
+- Vitest para tests, ESLint (typescript-eslint con tipos) y Prettier
+- **Prohibido** Express, Nest.js o cualquier framework HTTP: handlers de Lambda en TypeScript puro
+
+## Estructura del monorepo
+
+- `packages/` — código compartido (`shared`: tipos de eventos, logger, cliente de DB, errores)
+- `services/` — un microservicio por carpeta (`orders`, `kitchen`, `warehouse`, `market`, `ai`)
+- `infra/` — AWS CDK, un stack por servicio
+- `web/` — dashboard (React + Vite)
+- `docs/` — planning, arquitectura y anexos
+- `db/migrations/` — SQL por schema
+
+## Reglas
+
+- Ejecuta siempre los comandos desde la raíz del repo.
+- Corre `npm run check` (formato, lint, typecheck y tests) antes de cada commit.
+- Commits pequeños con conventional commits (`feat:`, `fix:`, `chore:`, `docs:`, `test:`, `ci:`).
+- Dependencias con `npm install`, nunca editando `package.json` a mano.
+- Cada servicio separa `src/domain` (reglas puras, sin AWS) de `src/infra` (SQS, SNS, PostgreSQL); los handlers van en `src/handlers` y los tests en `test/`.
+- Los servicios solo se comunican por eventos; ninguno lee el schema de otro.
+- Todo consumidor de SQS es idempotente (`processed_messages`).
+- Valida toda entrada externa (requests, mensajes de SQS, respuestas de la plaza) antes de usarla.
+- Secretos solo en SSM Parameter Store, nunca en el repo ni en archivos `.env` versionados.
+- No ejecutes `cdk deploy`, `cdk destroy` ni cambios en Neon sin pedirme confirmación.
+- Las decisiones que cambien el planning se registran como ADR en `docs/PLANNING.md`.
