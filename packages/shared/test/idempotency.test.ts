@@ -22,6 +22,7 @@ describe("processOnce", () => {
     await expect(processOnce(asPool(db), key, fn)).resolves.toEqual({
       duplicate: false,
       result: "ok",
+      published: true,
     });
     expect(fn).toHaveBeenCalledOnce();
     expect(await processedCount()).toBe(1);
@@ -43,6 +44,7 @@ describe("processOnce", () => {
     await expect(processOnce(asPool(db), key, () => Promise.resolve("ok"))).resolves.toEqual({
       duplicate: false,
       result: "ok",
+      published: true,
     });
   });
 });
