@@ -285,7 +285,7 @@ market.processed_messages (...)
 | Riesgo                                      | Solución                                                                                                                                                                                                            |
 | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Dos platos gastan el mismo stock al tiempo  | `UPDATE ... SET quantity = quantity - $n WHERE quantity >= $n` dentro de **una transacción por plato**; ingredientes en **orden alfabético** para evitar _deadlocks_; `CHECK (quantity >= 0)` como red de seguridad |
-| SQS entrega un mensaje dos veces            | **Idempotencia**: `INSERT INTO processed_messages ... ON CONFLICT DO NOTHING` antes de procesar                                                                                                                     |
+| SQS entrega un mensaje dos veces            | **Idempotencia**: `INSERT INTO processed_messages ... ON CONFLICT DO NOTHING` con el `eventId`, en la **misma transacción** que el trabajo (`processOnce`)                                                          |
 | Un mensaje falla siempre                    | **DLQ** por cola (`maxReceiveCount: 3`) + alarma                                                                                                                                                                    |
 | La plaza devuelve 0 o menos de lo necesario | Reintento con **backoff exponencial + jitter** reprogramando el mensaje en SQS (no bucles largos dentro de la Lambda); se registra cada intento                                                                     |
 | Saturar la API de la plaza con la avalancha | **Concurrencia reservada** en la Lambda de `market-service` (p. ej. 5)                                                                                                                                              |
@@ -464,7 +464,7 @@ Cada servicio separa **dominio** (reglas puras, testeables sin AWS) de **infraes
 
 ### Día 2 — Pedidos y cocina
 
-- [ ] `packages/shared`: tipos de eventos, logger, cliente de DB, idempotencia
+- [x] `packages/shared`: tipos de eventos, logger, cliente de DB, idempotencia
 - [ ] SNS topic + colas con DLQ y filtros
 - [ ] `orders-service`: `POST /orders` (202 + publicación en lote), `GET /orders`, proyección de estados
 - [ ] `kitchen-service`: catálogo de recetas, asignación aleatoria, `GET /recipes`
