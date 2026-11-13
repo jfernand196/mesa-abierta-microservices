@@ -49,6 +49,9 @@ describe("list-orders handler", () => {
     const res = await createListOrdersHandler({ listOrders })(event("abc"));
 
     expect(res.statusCode).toBe(400);
+    expect(JSON.parse(res.body ?? "")).toMatchObject({
+      error: { code: "VALIDATION_ERROR", details: { field: "limit" } },
+    });
     expect(listOrders).not.toHaveBeenCalled();
   });
 
@@ -58,6 +61,9 @@ describe("list-orders handler", () => {
     const res = await createListOrdersHandler({ listOrders })(event());
 
     expect(res.statusCode).toBe(500);
+    expect(JSON.parse(res.body ?? "")).toEqual({
+      error: { code: "INTERNAL_ERROR", message: "No se pudieron listar las órdenes" },
+    });
     expect(res.body).not.toContain("password");
   });
 });
