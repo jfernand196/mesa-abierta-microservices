@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readDbConfig } from "../src/db";
+import { readDbConfig } from "../src/db/pool";
 
 const valid = {
   DB_HOST: "ep-example-123-pooler.us-east-1.aws.neon.tech",

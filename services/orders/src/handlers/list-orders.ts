@@ -1,4 +1,5 @@
-import { errorResponse, getPool, jsonResponse } from "@alegra-free-lunch/shared";
+import { errorResponse, jsonResponse } from "@alegra-free-lunch/shared";
+import { getPool } from "@alegra-free-lunch/shared/db";
 import type { APIGatewayProxyEventV2, APIGatewayProxyStructuredResultV2 } from "aws-lambda";
 import { MAX_LIST_LIMIT, parseListLimit, type Order } from "../domain/order";
 import { listRecentOrders } from "../infra/order-repository";

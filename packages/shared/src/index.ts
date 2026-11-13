@@ -1,2 +1,3 @@
-export { createPool, getPool, readDbConfig, type DbConfig } from "./db";
+// Entrada pura: sin pg, AWS ni efectos al importarla, para que `src/domain` la pueda usar.
+// El cliente de base de datos vive en `@alegra-free-lunch/shared/db`.
 export { errorResponse, jsonResponse, type ApiError, type ErrorCode } from "./http";
