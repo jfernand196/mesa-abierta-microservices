@@ -292,7 +292,7 @@ Principio rector, tomado de Alegra: **"lo hacemos fácil y práctico"**. Una acc
 - **Estados vacíos con acción** ("Aún no hay pedidos. Pide tu primer lote").
 - Historiales con **filtro, paginación y exportar CSV**.
 - **Mobile-first**: el gerente puede estar mirando desde el celular en pleno evento.
-- **Tiempo real:** _polling_ cada 2 s, pausado si la pestaña está oculta. Mejora futura: API Gateway WebSocket.
+- **Tiempo real:** un solo `GET /dashboard` devuelve todo lo que muestra la pantalla (KPIs, órdenes activas, inventario, últimas compras y pedidos), consultado por _polling_ cada 2 s que se pausa cuando la pestaña no se ve (`document.hidden`). No hay un endpoint por tabla: ver nota del ADR-06. Mejora futura: API Gateway WebSocket.
 - Stack: React + Vite + TypeScript, desplegado en S3 + CloudFront.
 
 ---
@@ -383,6 +383,8 @@ Cada servicio separa **dominio** (reglas puras, testeables sin AWS) de **infraes
 | ADR-07 | Agente con tools + confirmación   | Chatbot sin datos; IA que ejecuta sola  | Respuestas con datos reales; ninguna acción sin aprobación humana                            |
 | ADR-08 | TypeScript 6 en todo el repo      | TS 7; TS 7 + alias a TS 6 para ESLint   | Una sola versión del compilador; typescript-eslint aún no soporta TS 7 (ver nota)            |
 | ADR-09 | Migraciones con dbmate (SQL puro) | node-pg-migrate; Prisma/Drizzle; Flyway | Un binario sin ORM ni JVM, SQL plano versionado, transacción por migración (ver nota)        |
+
+**Nota ADR-06 (día 1).** El dashboard no consulta un endpoint por tabla: un solo `GET /dashboard` devuelve todo lo que muestra la pantalla (KPIs, órdenes activas, inventario, últimas compras y pedidos), con _polling_ cada 2 s que se pausa cuando la pestaña no se ve (`document.hidden`). **Motivo:** con la pestaña abierta todo el día, cada endpoint consultado cada 2 s son ~1.3 millones de invocaciones al mes (30 días × 86 400 s ÷ 2 s), más que la capa gratuita de Lambda (1 millón). Con un solo endpoint el costo y la carga en la base se dividen entre el número de endpoints que habría tenido la pantalla.
 
 **Nota ADR-08 (día 1).** El repo empezó con TypeScript 7, pero TS 7 todavía no expone una API de JavaScript (se espera en 7.1) y typescript-eslint la necesita para el lint con tipos; con TS 7 falla con _"typescript-eslint does not support TS 7.0"_. Se evaluó la solución oficial de Microsoft (TS 7 para `tsc` y un alias de `typescript` a `@typescript/typescript6` para las herramientas), pero implica dos compiladores con versiones y comportamientos distintos entre CI, editor y lint. Para un proyecto de este tamaño la velocidad de TS 7 no compensa esa complejidad. Se usa `typescript@~6.0.3` (solo parches, porque typescript-eslint soporta `<6.1.0`). **Se revisa** cuando typescript-eslint soporte TS 7.1+.
 
