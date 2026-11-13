@@ -388,6 +388,8 @@ Cada servicio separa **dominio** (reglas puras, testeables sin AWS) de **infraes
 
 **Nota ADR-09 (día 1).** Las migraciones viven en `db/migrations/` como SQL con secciones `-- migrate:up` / `-- migrate:down` y se aplican con `npm run db:migrate -- <status|migrate|rollback>`, que valida que `DATABASE_URL_DIRECT` sea la URL **directa** de Neon (sin `-pooler`, con `sslmode`) y bloquea `create`/`drop`/`up`. Los roles de servicio se crean `NOLOGIN`; `npm run db:set-passwords` les da `LOGIN` y contraseña desde variables de entorno cargadas desde SSM, así que ninguna contraseña queda en el repo. Los roles se crean por SQL y no desde la consola de Neon, porque los de la consola entran a `neon_superuser`.
 
+**TLS hacia Neon.** `pg` v8 hoy trata `sslmode=require` como `verify-full` y avisa que eso cambia en `pg` v9 (pasaría a cifrar sin verificar el certificado). El cliente de DB de los servicios declara la verificación explícita (`sslmode=verify-full` o `ssl: { rejectUnauthorized: true }`) para no depender de ese valor por defecto.
+
 ---
 
 ## 12. Plan de trabajo (7 días)
@@ -397,7 +399,7 @@ Cada servicio separa **dominio** (reglas puras, testeables sin AWS) de **infraes
 - [x] `PLANNING.md` (este documento) — **primer commit del repo**
 - [x] Probar la API de la plaza (método, respuesta, ceros, rate limit) y documentar resultados
 - [x] Monorepo: workspaces, TypeScript, ESLint, Prettier, Vitest
-- [ ] Neon: proyecto en la misma región que AWS, schemas, usuarios y migraciones
+- [x] Neon: proyecto en la misma región que AWS, schemas, usuarios y migraciones
 - [ ] CDK: stack base (API Gateway + una Lambda que lee de PostgreSQL) **desplegado**
 - [x] CI con GitHub Actions
 
