@@ -78,3 +78,38 @@ async function markPublished(
     [events.map((event) => event.eventId)],
   );
 }
+
+export interface SweepOptions {
+  /** Solo filas con al menos esta antigüedad: no compite con la publicación normal en curso. */
+  minAgeSeconds?: number;
+  limit?: number;
+}
+
+/**
+ * Publica los pendientes del outbox y devuelve cuántos (PLANNING ADR-11). Corre al empezar cada
+ * invocación con la conexión que ya existe (barrido de paso) y en el respaldo de cada hora.
+ * Lanza si la publicación falla: las filas siguen pendientes. El barrido de paso debe atrapar
+ * el error para no fallar el trabajo de la invocación; el respaldo lo deja fallar.
+ */
+export async function sweepOutbox(
+  pool: pg.Pool,
+  { schema, publish }: Required<OutboxOptions>,
+  { minAgeSeconds = 30, limit = 50 }: SweepOptions = {},
+): Promise<number> {
+  return withTransaction(pool, async (client) => {
+    // SKIP LOCKED: dos barridos simultáneos se reparten las filas en vez de esperarse.
+    const { rows } = await client.query<{ event: DomainEvent }>(
+      `SELECT event FROM ${pg.escapeIdentifier(schema)}.outbox
+        WHERE published_at IS NULL AND created_at < now() - $1::int * interval '1 second'
+        ORDER BY created_at
+        LIMIT $2
+          FOR UPDATE SKIP LOCKED`,
+      [minAgeSeconds, limit],
+    );
+    if (rows.length === 0) return 0;
+    const events = rows.map((row) => row.event);
+    await publish(events);
+    await markPublished(client, schema, events);
+    return events.length;
+  });
+}
