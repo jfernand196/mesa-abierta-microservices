@@ -109,13 +109,14 @@ flowchart LR
 
 ### 3.2 Servicios y responsabilidades
 
-| Servicio            | Responsabilidad                                                                    | Publica                                                                                | Consume                                                                              | API (lectura para la UI)                           |
-| ------------------- | ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ | -------------------------------------------------- |
-| `orders-service`    | Recibir pedidos del gerente y proyectar el estado de cada orden                    | `order.created`                                                                        | `order.recipe_assigned`, `ingredients.missing`, `order.preparing`, `order.delivered` | `POST /orders`, `GET /orders`, `GET /orders/stats` |
-| `kitchen-service`   | Asignar receta aleatoria, pedir ingredientes, preparar y entregar                  | `order.recipe_assigned`, `ingredients.requested`, `order.preparing`, `order.delivered` | `order.created`, `ingredients.reserved`                                              | `GET /recipes`                                     |
-| `warehouse-service` | Inventario: reservar/descontar ingredientes de forma atómica, recibir compras      | `ingredients.reserved`, `ingredients.missing`                                          | `ingredients.requested`, `ingredients.purchased`                                     | `GET /inventory`, `GET /inventory/movements`       |
-| `market-service`    | Comprar en la plaza con reintentos y registrar cada intento                        | `ingredients.purchased`                                                                | `ingredients.missing`                                                                | `GET /purchases`                                   |
-| `ai-service`        | Agente para el gerente (consultas en lenguaje natural + acciones con confirmación) | —                                                                                      | — (lee vía APIs de los otros servicios)                                              | `POST /ai/ask`, `POST /ai/drafts/:id/confirm`      |
+| Servicio            | Responsabilidad                                                                                      | Publica                                                                                | Consume                                                                                                                                                | API (lectura para la UI)                           |
+| ------------------- | ---------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------- |
+| `orders-service`    | Recibir pedidos del gerente y proyectar el estado de cada orden                                      | `order.created`                                                                        | `order.recipe_assigned`, `ingredients.missing`, `order.preparing`, `order.delivered`                                                                   | `POST /orders`, `GET /orders`, `GET /orders/stats` |
+| `kitchen-service`   | Asignar receta aleatoria, pedir ingredientes, preparar y entregar                                    | `order.recipe_assigned`, `ingredients.requested`, `order.preparing`, `order.delivered` | `order.created`, `ingredients.reserved`                                                                                                                | `GET /recipes`                                     |
+| `warehouse-service` | Inventario: reservar/descontar ingredientes de forma atómica, recibir compras                        | `ingredients.reserved`, `ingredients.missing`                                          | `ingredients.requested`, `ingredients.purchased`                                                                                                       | `GET /inventory`, `GET /inventory/movements`       |
+| `market-service`    | Comprar en la plaza con reintentos y registrar cada intento                                          | `ingredients.purchased`                                                                | `ingredients.missing`                                                                                                                                  | `GET /purchases`                                   |
+| `dashboard-service` | Proyección de lectura: mantiene, a partir de los eventos, la vista que muestra el dashboard (ADR-10) | —                                                                                      | `order.created`, `order.recipe_assigned`, `order.preparing`, `order.delivered`, `ingredients.reserved`, `ingredients.missing`, `ingredients.purchased` | `GET /dashboard`                                   |
+| `ai-service`        | Agente para el gerente (consultas en lenguaje natural + acciones con confirmación)                   | —                                                                                      | — (lee la proyección vía la API de `dashboard-service`, ADR-10)                                                                                        | `POST /ai/ask`, `POST /ai/drafts/:id/confirm`      |
 
 ### 3.3 Flujo de un plato
 
@@ -372,17 +373,18 @@ Cada servicio separa **dominio** (reglas puras, testeables sin AWS) de **infraes
 
 ## 11. Registro de decisiones (ADR)
 
-| #      | Decisión                          | Alternativas                            | Motivo                                                                                       |
-| ------ | --------------------------------- | --------------------------------------- | -------------------------------------------------------------------------------------------- |
-| ADR-01 | Serverless en AWS                 | Microservicios en Docker sobre EC2      | PLUS del reto, stack de Alegra, escala sola, menor riesgo de costo                           |
-| ADR-02 | SNS + SQS (fan-out)               | Llamadas HTTP directas; EventBridge     | Desacople, absorbe picos, cada servicio con su cola y DLQ. EventBridge es alternativa válida |
-| ADR-03 | PostgreSQL en Neon                | DynamoDB; RDS                           | Transacciones y SQL para reportes; evita VPC + NAT de pago                                   |
-| ADR-04 | Un schema y usuario por servicio  | Una base por servicio                   | Aislamiento real sin multiplicar costos                                                      |
-| ADR-05 | AWS CDK en TypeScript             | Serverless Framework                    | Deseable en la vacante, mismo lenguaje que el código                                         |
-| ADR-06 | Polling cada 2 s                  | API Gateway WebSocket; SSE              | Lambda no mantiene conexiones; suficiente para un gerente                                    |
-| ADR-07 | Agente con tools + confirmación   | Chatbot sin datos; IA que ejecuta sola  | Respuestas con datos reales; ninguna acción sin aprobación humana                            |
-| ADR-08 | TypeScript 6 en todo el repo      | TS 7; TS 7 + alias a TS 6 para ESLint   | Una sola versión del compilador; typescript-eslint aún no soporta TS 7 (ver nota)            |
-| ADR-09 | Migraciones con dbmate (SQL puro) | node-pg-migrate; Prisma/Drizzle; Flyway | Un binario sin ORM ni JVM, SQL plano versionado, transacción por migración (ver nota)        |
+| #      | Decisión                                     | Alternativas                                                     | Motivo                                                                                       |
+| ------ | -------------------------------------------- | ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| ADR-01 | Serverless en AWS                            | Microservicios en Docker sobre EC2                               | PLUS del reto, stack de Alegra, escala sola, menor riesgo de costo                           |
+| ADR-02 | SNS + SQS (fan-out)                          | Llamadas HTTP directas; EventBridge                              | Desacople, absorbe picos, cada servicio con su cola y DLQ. EventBridge es alternativa válida |
+| ADR-03 | PostgreSQL en Neon                           | DynamoDB; RDS                                                    | Transacciones y SQL para reportes; evita VPC + NAT de pago                                   |
+| ADR-04 | Un schema y usuario por servicio             | Una base por servicio                                            | Aislamiento real sin multiplicar costos                                                      |
+| ADR-05 | AWS CDK en TypeScript                        | Serverless Framework                                             | Deseable en la vacante, mismo lenguaje que el código                                         |
+| ADR-06 | Polling cada 2 s                             | API Gateway WebSocket; SSE                                       | Lambda no mantiene conexiones; suficiente para un gerente                                    |
+| ADR-07 | Agente con tools + confirmación              | Chatbot sin datos; IA que ejecuta sola                           | Respuestas con datos reales; ninguna acción sin aprobación humana                            |
+| ADR-08 | TypeScript 6 en todo el repo                 | TS 7; TS 7 + alias a TS 6 para ESLint                            | Una sola versión del compilador; typescript-eslint aún no soporta TS 7 (ver nota)            |
+| ADR-09 | Migraciones con dbmate (SQL puro)            | node-pg-migrate; Prisma/Drizzle; Flyway                          | Un binario sin ORM ni JVM, SQL plano versionado, transacción por migración (ver nota)        |
+| ADR-10 | Proyección de lectura en `dashboard-service` | Una Lambda que lee varios schemas; agregador HTTP sobre las APIs | Un solo `GET /dashboard` sin romper el aislamiento ni multiplicar invocaciones (ver nota)    |
 
 **Nota ADR-06 (día 1).** El dashboard no consulta un endpoint por tabla: un solo `GET /dashboard` devuelve todo lo que muestra la pantalla (KPIs, órdenes activas, inventario, últimas compras y pedidos), con _polling_ cada 2 s que se pausa cuando la pestaña no se ve (`document.hidden`). **Motivo:** con la pestaña abierta todo el día, cada endpoint consultado cada 2 s son ~1.3 millones de invocaciones al mes (30 días × 86 400 s ÷ 2 s), más que la capa gratuita de Lambda (1 millón). Con un solo endpoint el costo y la carga en la base se dividen entre el número de endpoints que habría tenido la pantalla.
 
@@ -391,6 +393,12 @@ Cada servicio separa **dominio** (reglas puras, testeables sin AWS) de **infraes
 **Nota ADR-09 (día 1).** Las migraciones viven en `db/migrations/` como SQL con secciones `-- migrate:up` / `-- migrate:down` y se aplican con `npm run db:migrate -- <status|migrate|rollback>`, que valida que `DATABASE_URL_DIRECT` sea la URL **directa** de Neon (sin `-pooler`, con `sslmode`) y bloquea `create`/`drop`/`up`. Los roles de servicio se crean `NOLOGIN`; `npm run db:set-passwords` les da `LOGIN` y contraseña desde variables de entorno cargadas desde SSM, así que ninguna contraseña queda en el repo. Los roles se crean por SQL y no desde la consola de Neon, porque los de la consola entran a `neon_superuser`.
 
 **TLS hacia Neon.** `pg` v8 hoy trata `sslmode=require` como `verify-full` y avisa que eso cambia en `pg` v9 (pasaría a cifrar sin verificar el certificado). El cliente de DB de los servicios declara la verificación explícita (`sslmode=verify-full` o `ssl: { rejectUnauthorized: true }`) para no depender de ese valor por defecto.
+
+**Nota ADR-10 (día 1).** `GET /dashboard` (nota del ADR-06) necesita datos de `orders`, `warehouse` y `market`. Leer los tres schemas desde una Lambda rompería la regla de que ningún servicio lee el schema de otro, y un agregador que llame a las tres APIs multiplicaría las invocaciones por consulta (1 + 3), justo lo que el ADR-06 quiere evitar. Por eso se crea `dashboard-service`: un servicio con **su propio schema** y su cola SQS, que consume los eventos existentes y mantiene una vista lista para leer (KPIs, órdenes activas, inventario, últimas compras y pedidos). `GET /dashboard` es una sola consulta a un solo schema.
+
+- **Consecuencias:** un consumidor más, idempotente con `processed_messages` como los demás; la vista es eventualmente consistente (cientos de milisegundos de atraso, imperceptibles con _polling_ cada 2 s). Para proyectar el inventario, los eventos de bodega tendrán que incluir el stock resultante de cada ingrediente; se define al implementar.
+- **Endpoints por servicio:** se mantienen para consultas puntuales que no van por _polling_ (historiales con filtro, paginación y CSV).
+- **IA (ADR-07):** las tools de lectura del agente (`get_inventory`, `get_orders_summary`, `get_purchase_history`) pueden leer de esta misma proyección, a través de la API de `dashboard-service` y no de su schema, en lugar de llamar a tres servicios.
 
 ---
 
@@ -422,6 +430,7 @@ Cada servicio separa **dominio** (reglas puras, testeables sin AWS) de **infraes
 
 ### Día 4 — Dashboard
 
+- [ ] `dashboard-service` (ADR-10): schema, rol y migración propios; consumidor idempotente de los eventos; `GET /dashboard`
 - [ ] KPIs, botón de pedido, kanban de órdenes, inventario
 - [ ] Historiales (compras y pedidos) con filtro, paginación y CSV; vista de recetas
 - [ ] Polling, estados vacíos, responsive
