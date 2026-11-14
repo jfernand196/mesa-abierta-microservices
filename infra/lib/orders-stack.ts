@@ -5,10 +5,14 @@ import type { ITopic } from "aws-cdk-lib/aws-sns";
 import type { Construct } from "constructs";
 import { OutboxSweep } from "./outbox-sweep";
 import { ServiceFunction } from "./service-function";
+import { ServiceQueue } from "./service-queue";
 
 export interface OrdersStackProps extends StackProps {
   api: IHttpApi;
-  /** Topic de eventos: orders publica order.created con outbox (ADR-11). */
+  /**
+   * Topic de eventos: orders publica order.created con outbox (ADR-11) y consume de su cola los
+   * cambios de estado.
+   */
   topic: ITopic;
 }
 
@@ -28,7 +32,25 @@ export class OrdersStack extends Stack {
       handler: "create-orders",
       topic,
     });
+    const consumeEvents = new ServiceFunction(this, "ConsumeEvents", {
+      service: "orders",
+      handler: "consume-events",
+      topic,
+    });
     new OutboxSweep(this, "OutboxSweep", { service: "orders", topic });
+
+    // Solo trabajo de DB por mensaje: sirven los valores por defecto (10 mensajes, 10 s).
+    new ServiceQueue(this, "Events", {
+      service: "orders",
+      topic,
+      events: [
+        "order.recipe_assigned",
+        "ingredients.missing",
+        "order.preparing",
+        "order.delivered",
+      ],
+      consumer: consumeEvents,
+    });
 
     // Las rutas viven en este stack: OrdersStack depende de ApiStack y no al revés.
     new HttpRoute(this, "ListOrdersRoute", {

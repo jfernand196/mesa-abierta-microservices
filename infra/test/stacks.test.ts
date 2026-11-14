@@ -59,7 +59,7 @@ describe("ApiStack", () => {
 });
 
 describe("OrdersStack: Lambdas", () => {
-  it("crea list, create y sweep en ARM con Node 24, el rol orders_service y el topic", () => {
+  it("crea list, create, consumidor y sweep en ARM con Node 24, el rol orders_service y el topic", () => {
     orders.resourcePropertiesCountIs(
       "AWS::Lambda::Function",
       {
@@ -74,7 +74,7 @@ describe("OrdersStack: Lambdas", () => {
           }),
         },
       },
-      3,
+      4,
     );
   });
 
@@ -86,18 +86,23 @@ describe("OrdersStack: Lambdas", () => {
 });
 
 describe("OrdersStack: permisos", () => {
-  it("solo concede leer la contraseña de orders, publicar en el topic e invocar el barrido", () => {
+  it("solo concede la contraseña de orders, publicar, invocar el barrido y consumir su cola", () => {
     const actions = new Set(actionsOf(statements(orders)));
     expect([...actions].sort()).toEqual([
       "lambda:InvokeFunction",
       "sns:Publish",
+      "sqs:ChangeMessageVisibility",
+      "sqs:DeleteMessage",
+      "sqs:GetQueueAttributes",
+      "sqs:GetQueueUrl",
+      "sqs:ReceiveMessage",
       "ssm:GetParameter",
     ]);
   });
 
   it("ssm:GetParameter solo sobre la contraseña de orders, sin historial ni listados", () => {
     const ssm = statements(orders).filter((s) => actionsOf([s]).some((a) => a.startsWith("ssm:")));
-    expect(ssm).toHaveLength(3);
+    expect(ssm).toHaveLength(4);
     for (const statement of ssm) {
       expect(statement.Action).toBe("ssm:GetParameter");
       expect(JSON.stringify(statement.Resource)).toContain(
@@ -109,11 +114,48 @@ describe("OrdersStack: permisos", () => {
 
   it("sns:Publish solo sobre el topic de eventos", () => {
     const sns = statements(orders).filter((s) => actionsOf([s]).includes("sns:Publish"));
-    expect(sns).toHaveLength(3);
+    expect(sns).toHaveLength(4);
     for (const statement of sns) {
       expect(statement.Action).toBe("sns:Publish");
       expect(JSON.stringify(statement.Resource)).toContain("EventsD32975C2");
     }
+  });
+
+  it("los permisos de SQS apuntan solo a la cola de orders, no a su DLQ (ADR-11)", () => {
+    const sqs = statements(orders).filter((s) => actionsOf([s]).some((a) => a.startsWith("sqs:")));
+    expect(sqs).toHaveLength(1);
+    expect(sqs[0]?.Resource).toEqual({
+      "Fn::GetAtt": [expect.stringMatching(/^EventsQueue/), "Arn"],
+    });
+  });
+});
+
+describe("OrdersStack: cola", () => {
+  it("suscribe su cola al topic solo con los cambios de estado de la orden (§3.2)", () => {
+    orders.resourceCountIs("AWS::SNS::Subscription", 1);
+    orders.hasResourceProperties("AWS::SNS::Subscription", {
+      Protocol: "sqs",
+      RawMessageDelivery: true,
+      FilterPolicy: {
+        type: [
+          "order.recipe_assigned",
+          "ingredients.missing",
+          "order.preparing",
+          "order.delivered",
+        ],
+      },
+    });
+  });
+
+  it("consume con reportBatchItemFailures y DLQ tras 3 recepciones", () => {
+    orders.hasResourceProperties("AWS::Lambda::EventSourceMapping", {
+      BatchSize: 10,
+      FunctionResponseTypes: ["ReportBatchItemFailures"],
+    });
+    orders.hasResourceProperties("AWS::SQS::Queue", {
+      VisibilityTimeout: 60,
+      RedrivePolicy: Match.objectLike({ maxReceiveCount: 3 }),
+    });
   });
 });
 
