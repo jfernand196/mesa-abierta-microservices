@@ -1,0 +1,47 @@
+{
+  "permissions": {
+    "ask": [
+      "Bash(*cdk deploy*)",
+      "Bash(*cdk -- deploy*)",
+      "Bash(npm run db:migrate -- migrate*)",
+      "Bash(npm run db:set-passwords*)",
+      "PowerShell(*cdk deploy*)",
+      "PowerShell(*cdk -- deploy*)",
+      "PowerShell(npm run db:migrate -- migrate*)",
+      "PowerShell(npm run db:set-passwords*)"
+    ],
+    "deny": [
+      "Bash(*cdk destroy*)",
+      "Bash(*cdk -- destroy*)",
+      "Bash(npm run db:migrate -- rollback*)",
+      "Bash(git push --force*)",
+      "Bash(git push -f*)",
+      "Bash(git push * --force*)",
+      "Bash(git push * -f*)",
+      "Bash(git push *+*)",
+      "Bash(aws * delete-*)",
+      "Bash(aws * remove-*)",
+      "Bash(aws * terminate-*)",
+      "Bash(aws * deregister-*)",
+      "Bash(aws * purge-*)",
+      "Bash(aws s3 rm*)",
+      "Bash(aws s3 rb*)",
+      "Bash(aws cloudformation delete-stack*)",
+      "PowerShell(*cdk destroy*)",
+      "PowerShell(*cdk -- destroy*)",
+      "PowerShell(npm run db:migrate -- rollback*)",
+      "PowerShell(git push --force*)",
+      "PowerShell(git push -f*)",
+      "PowerShell(git push * --force*)",
+      "PowerShell(git push * -f*)",
+      "PowerShell(git push *+*)",
+      "PowerShell(aws * delete-*)",
+      "PowerShell(aws * remove-*)",
+      "PowerShell(aws * terminate-*)",
+      "PowerShell(aws * deregister-*)",
+      "PowerShell(aws * purge-*)",
+      "PowerShell(aws s3 rm*)",
+      "PowerShell(aws s3 rb*)"
+    ]
+  }
+}
