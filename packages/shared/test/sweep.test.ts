@@ -3,12 +3,12 @@ import type { PGlite } from "@electric-sql/pglite";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { sweepOutbox, type PublishEvents } from "../src/db/outbox";
 import type { DomainEvent } from "../src/events";
-import { asPool, migratedDb } from "./pglite";
+import { asPool, MIGRATED_DB_TIMEOUT, migratedDb } from "./pglite";
 
 let db: PGlite;
 beforeAll(async () => {
   db = await migratedDb();
-});
+}, MIGRATED_DB_TIMEOUT);
 beforeEach(async () => {
   await db.exec("TRUNCATE orders.outbox");
 });

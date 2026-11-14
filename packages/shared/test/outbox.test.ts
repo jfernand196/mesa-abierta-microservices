@@ -4,12 +4,12 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { processOnce } from "../src/db/idempotency";
 import { transactWithOutbox, type PublishEvents } from "../src/db/outbox";
 import type { DomainEvent } from "../src/events";
-import { asPool, migratedDb } from "./pglite";
+import { asPool, MIGRATED_DB_TIMEOUT, migratedDb } from "./pglite";
 
 let db: PGlite;
 beforeAll(async () => {
   db = await migratedDb();
-});
+}, MIGRATED_DB_TIMEOUT);
 beforeEach(async () => {
   await db.exec("TRUNCATE orders.outbox, orders.processed_messages, orders.orders");
   vi.spyOn(process.stdout, "write").mockReturnValue(true);

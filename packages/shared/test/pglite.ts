@@ -5,6 +5,12 @@ import type pg from "pg";
 
 const migrationsDir = path.resolve(import.meta.dirname, "../../../db/migrations");
 
+/**
+ * Margen para el `beforeAll` que llama a `migratedDb`: arrancar PGlite y aplicar las
+ * migraciones puede pasar del timeout por defecto (10 s) con la suite en paralelo o en CI.
+ */
+export const MIGRATED_DB_TIMEOUT = 60_000;
+
 /** PostgreSQL en memoria con la sección `migrate:up` de todas las migraciones, en orden. */
 export async function migratedDb(): Promise<PGlite> {
   const db = new PGlite();
