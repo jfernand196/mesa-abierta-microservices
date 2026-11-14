@@ -1,5 +1,5 @@
 import { errorResponse, jsonResponse, logger } from "@alegra-free-lunch/shared";
-import { getPool } from "@alegra-free-lunch/shared/db";
+import { readRuntime, withSweep } from "@alegra-free-lunch/shared/aws";
 import type { APIGatewayProxyEventV2, APIGatewayProxyStructuredResultV2 } from "aws-lambda";
 import { MAX_LIST_LIMIT, parseListLimit, type Order } from "../domain/order";
 import { listRecentOrders } from "../infra/order-repository";
@@ -29,6 +29,12 @@ export function createListOrdersHandler(deps: ListOrdersDeps) {
   };
 }
 
-export const handler = createListOrdersHandler({
-  listOrders: async (limit) => listRecentOrders(await getPool(), limit),
-});
+const runtime = readRuntime("orders");
+
+// withSweep: toda Lambda del servicio barre su outbox de paso (ADR-11).
+export const handler = withSweep(
+  runtime,
+  createListOrdersHandler({
+    listOrders: async (limit) => listRecentOrders(await runtime.pool(), limit),
+  }),
+);

@@ -1,4 +1,4 @@
-import type { Pool } from "pg";
+import type { Pool, PoolClient } from "pg";
 import type { Order, OrderStatus } from "../domain/order";
 
 interface OrderRow {
@@ -28,4 +28,17 @@ export async function listRecentOrders(pool: Pool, limit: number): Promise<Order
     updatedAt: row.updated_at.toISOString(),
     deliveredAt: row.delivered_at?.toISOString() ?? null,
   }));
+}
+
+/** Inserta las órdenes de un lote en PENDING (valor por defecto de la columna). */
+export async function insertOrders(
+  client: PoolClient,
+  batchId: string,
+  orderIds: readonly string[],
+): Promise<void> {
+  await client.query(
+    `INSERT INTO orders.orders (id, batch_id)
+     SELECT id, $2 FROM unnest($1::uuid[]) AS id`,
+    [orderIds, batchId],
+  );
 }

@@ -27,7 +27,7 @@ export interface NewBatch {
 /** Lote de órdenes PENDING de un pedido del gerente, con sus eventos (PLANNING §3.3). */
 export function newBatch(quantity: number, newId: () => string, now: Date): NewBatch {
   const batchId = newId();
-  const orderIds = Array.from({ length: quantity }, newId);
+  const orderIds = Array.from({ length: quantity }, () => newId());
   const occurredAt = now.toISOString();
   const events: DomainEvent[] = orderIds.map((orderId) => ({
     eventId: newId(),
