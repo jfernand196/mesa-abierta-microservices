@@ -512,8 +512,10 @@ Cada servicio separa **dominio** (reglas puras, testeables sin AWS) de **infraes
 ### Día 2 — Pedidos y cocina
 
 - [x] `packages/shared`: tipos de eventos, logger, cliente de DB, idempotencia
-- [ ] SNS topic + colas con DLQ y filtros
-- [ ] `orders-service`: `POST /orders` (202 + publicación en lote), `GET /orders`, proyección de estados
+- [x] SNS topic
+- [ ] Colas con DLQ y filtros (la construcción `ServiceQueue` está lista; cada cola se crea con su consumidor)
+- [x] `orders-service`: `POST /orders` (202 + publicación en lote con outbox, ADR-11)
+- [ ] `orders-service`: `GET /orders`, proyección de estados
 - [ ] `kitchen-service`: catálogo de recetas, asignación aleatoria, `GET /recipes`
 - [ ] Tests unitarios del dominio
 
