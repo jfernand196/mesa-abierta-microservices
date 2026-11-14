@@ -511,6 +511,7 @@ Cada servicio separa **dominio** (reglas puras, testeables sin AWS) de **infraes
 
 - [ ] `warehouse-service`: transacción de reserva, movimientos, recepción de compras, `GET /inventory`; migración con columna `version` y siembra de 5 por ingrediente con versión 0 (§4.4, ADR-10)
 - [ ] `market-service`: compra con backoff + jitter, concurrencia reservada, `GET /purchases`
+  - **`batchSize: 1` y timeout de 30 s** (§5.1). El consumidor procesa en secuencia y cada compra tarda ~0.6 s con hasta 5 intentos: ≈ 3 s por mensaje en el caso típico y 15 s en el peor (5 × timeout HTTP de 3 s). Con el `batchSize: 10` y los 10 s por defecto no alcanza ni el caso típico. El visibility timeout sale solo de `ServiceQueue` (6 × 30 s = 180 s, el de §5.1) y supera los 30 s del barrido. Requiere opciones `timeout` en `ServiceFunction` y `batchSize` en `ServiceQueue`, hoy fijos en 10 s y 10.
 - [ ] Tests de integración: concurrencia sin stock negativo, idempotencia
 - [ ] **Hito:** pedir 50 platos y verlos llegar a `DELIVERED`
 
