@@ -10,5 +10,6 @@ export {
   type EventType,
   type StockLevel,
 } from "./events";
+export { InvalidEventError, parseEvent } from "./event-validation";
 export { createLogger, logger, type LogFields, type Logger, type LogLevel } from "./logger";
 export type { ServiceName } from "./services";
