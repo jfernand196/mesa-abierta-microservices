@@ -80,6 +80,10 @@ async function markPublished(
   );
 }
 
+/** Antigüedad mínima de lo que barre: el visibility timeout de las colas debe ser mayor (ADR-11). */
+export const SWEEP_MIN_AGE_SECONDS = 30;
+export const SWEEP_LIMIT = 50;
+
 export interface SweepOptions {
   /** Solo filas con al menos esta antigüedad: no compite con la publicación normal en curso. */
   minAgeSeconds?: number;
@@ -95,7 +99,7 @@ export interface SweepOptions {
 export async function sweepOutbox(
   pool: pg.Pool,
   { schema, publish }: Required<OutboxOptions>,
-  { minAgeSeconds = 30, limit = 50 }: SweepOptions = {},
+  { minAgeSeconds = SWEEP_MIN_AGE_SECONDS, limit = SWEEP_LIMIT }: SweepOptions = {},
 ): Promise<number> {
   return withTransaction(pool, async (client) => {
     // SKIP LOCKED: dos barridos simultáneos se reparten las filas en vez de esperarse.

@@ -1,5 +1,7 @@
 export { processOnce, type ProcessOnceKey, type ProcessOnceResult } from "./idempotency";
 export {
+  SWEEP_LIMIT,
+  SWEEP_MIN_AGE_SECONDS,
   sweepOutbox,
   transactWithOutbox,
   type OutboxOptions,
