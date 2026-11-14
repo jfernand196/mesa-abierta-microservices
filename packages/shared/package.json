@@ -5,9 +5,11 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./db": "./src/db/index.ts"
+    "./db": "./src/db/index.ts",
+    "./aws": "./src/aws/index.ts"
   },
   "dependencies": {
+    "@aws-sdk/client-sns": "^3.1169.0",
     "@aws-sdk/client-ssm": "^3.1168.0",
     "pg": "^8.23.1"
   },
