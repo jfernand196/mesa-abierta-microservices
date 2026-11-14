@@ -2,6 +2,7 @@ import { App, Tags } from "aws-cdk-lib";
 import { ApiStack } from "../lib/api-stack";
 import { REGION } from "../lib/config";
 import { EventBusStack } from "../lib/event-bus-stack";
+import { KitchenStack } from "../lib/kitchen-stack";
 import { OrdersStack } from "../lib/orders-stack";
 
 const app = new App();
@@ -12,5 +13,6 @@ const { api } = new ApiStack(app, "FreeLunchApi", { env });
 const { topic } = new EventBusStack(app, "FreeLunchEvents", { env });
 
 new OrdersStack(app, "FreeLunchOrders", { env, api, topic });
+new KitchenStack(app, "FreeLunchKitchen", { env, api, topic });
 
 Tags.of(app).add("project", "alegra-free-lunch");

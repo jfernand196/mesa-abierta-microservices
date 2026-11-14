@@ -3,11 +3,13 @@ import { Match, Template } from "aws-cdk-lib/assertions";
 import { beforeAll, describe, expect, it } from "vitest";
 import { ApiStack } from "../lib/api-stack";
 import { EventBusStack } from "../lib/event-bus-stack";
+import { KitchenStack } from "../lib/kitchen-stack";
 import { OrdersStack } from "../lib/orders-stack";
 import { OUTBOX_SWEEP_CRON } from "../lib/outbox-sweep";
 
 let api: Template;
 let orders: Template;
+let kitchen: Template;
 
 beforeAll(() => {
   const app = new App();
@@ -19,9 +21,16 @@ beforeAll(() => {
     api: apiStack.api,
     topic: busStack.topic,
   });
+  const kitchenStack = new KitchenStack(app, "Kitchen", {
+    env,
+    api: apiStack.api,
+    topic: busStack.topic,
+  });
   api = Template.fromStack(apiStack);
   orders = Template.fromStack(ordersStack);
-}, 60_000);
+  kitchen = Template.fromStack(kitchenStack);
+  // Empaqueta con esbuild cada Lambda de los stacks: con la suite en paralelo pasa de 60 s.
+}, 180_000);
 
 interface Statement {
   Action: string | string[];
@@ -120,6 +129,89 @@ describe("OrdersStack: rutas y barrido", () => {
       ScheduleExpression: OUTBOX_SWEEP_CRON,
       State: "ENABLED",
       Target: { Arn: { "Fn::GetAtt": [Match.stringLikeRegexp("^OutboxSweepFunction"), "Arn"] } },
+    });
+  });
+});
+
+describe("KitchenStack: Lambdas", () => {
+  it("crea consumidor, list y sweep en ARM con Node 24, el rol kitchen_service y el topic", () => {
+    kitchen.resourcePropertiesCountIs(
+      "AWS::Lambda::Function",
+      {
+        Runtime: "nodejs24.x",
+        Architectures: ["arm64"],
+        Environment: {
+          Variables: Match.objectLike({
+            DB_USER: "kitchen_service",
+            DB_PASSWORD_PARAM: "/alegra-free-lunch/db/kitchen-password",
+            EVENTS_TOPIC_ARN: Match.anyValue(),
+          }),
+        },
+      },
+      3,
+    );
+  });
+});
+
+describe("KitchenStack: permisos", () => {
+  it("solo concede su contraseña, publicar, consumir su cola e invocar el barrido", () => {
+    const actions = new Set(actionsOf(statements(kitchen)));
+    expect([...actions].sort()).toEqual([
+      "lambda:InvokeFunction",
+      "sns:Publish",
+      "sqs:ChangeMessageVisibility",
+      "sqs:DeleteMessage",
+      "sqs:GetQueueAttributes",
+      "sqs:GetQueueUrl",
+      "sqs:ReceiveMessage",
+      "ssm:GetParameter",
+    ]);
+  });
+
+  it("ssm:GetParameter solo sobre la contraseña de kitchen", () => {
+    const ssm = statements(kitchen).filter((s) => actionsOf([s]).some((a) => a.startsWith("ssm:")));
+    expect(ssm).toHaveLength(3);
+    for (const statement of ssm) {
+      expect(JSON.stringify(statement.Resource)).toContain(
+        ":parameter/alegra-free-lunch/db/kitchen-password",
+      );
+    }
+  });
+
+  it("los permisos de SQS apuntan solo a la cola de kitchen, no a su DLQ (ADR-11)", () => {
+    const sqs = statements(kitchen).filter((s) => actionsOf([s]).some((a) => a.startsWith("sqs:")));
+    expect(sqs).toHaveLength(1);
+    expect(sqs[0]?.Resource).toEqual({
+      "Fn::GetAtt": [expect.stringMatching(/^EventsQueue/), "Arn"],
+    });
+  });
+});
+
+describe("KitchenStack: cola, ruta y barrido", () => {
+  it("suscribe su cola al topic solo con order.created e ingredients.reserved (§3.2)", () => {
+    kitchen.resourceCountIs("AWS::SNS::Subscription", 1);
+    kitchen.hasResourceProperties("AWS::SNS::Subscription", {
+      Protocol: "sqs",
+      RawMessageDelivery: true,
+      FilterPolicy: { type: ["order.created", "ingredients.reserved"] },
+    });
+  });
+
+  it("consume con reportBatchItemFailures y DLQ tras 3 recepciones", () => {
+    kitchen.hasResourceProperties("AWS::Lambda::EventSourceMapping", {
+      BatchSize: 10,
+      FunctionResponseTypes: ["ReportBatchItemFailures"],
+    });
+    kitchen.hasResourceProperties("AWS::SQS::Queue", {
+      VisibilityTimeout: 60,
+      RedrivePolicy: Match.objectLike({ maxReceiveCount: 3 }),
+    });
+  });
+
+  it("expone GET /recipes y programa el barrido cada hora", () => {
+    kitchen.hasResourceProperties("AWS::ApiGatewayV2::Route", { RouteKey: "GET /recipes" });
+    kitchen.hasResourceProperties("AWS::Scheduler::Schedule", {
+      ScheduleExpression: OUTBOX_SWEEP_CRON,
     });
   });
 });
