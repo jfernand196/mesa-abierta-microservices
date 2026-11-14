@@ -1,4 +1,13 @@
-export type OrderStatus = "PENDING" | "WAITING_INGREDIENTS" | "BUYING" | "PREPARING" | "DELIVERED";
+/** Estados en el orden en que avanza una orden (PLANNING §3.4): la proyección nunca retrocede. */
+export const ORDER_STATUSES = [
+  "PENDING",
+  "WAITING_INGREDIENTS",
+  "BUYING",
+  "PREPARING",
+  "DELIVERED",
+] as const;
+
+export type OrderStatus = (typeof ORDER_STATUSES)[number];
 
 export interface Order {
   id: string;
