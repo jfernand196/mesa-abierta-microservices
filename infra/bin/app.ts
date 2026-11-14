@@ -9,8 +9,8 @@ const env = { account: process.env.CDK_DEFAULT_ACCOUNT, region: REGION };
 
 const { api } = new ApiStack(app, "FreeLunchApi", { env });
 // Los stacks de servicio reciben el topic cuando publican o consumen eventos.
-new EventBusStack(app, "FreeLunchEvents", { env });
+const { topic } = new EventBusStack(app, "FreeLunchEvents", { env });
 
-new OrdersStack(app, "FreeLunchOrders", { env, api });
+new OrdersStack(app, "FreeLunchOrders", { env, api, topic });
 
 Tags.of(app).add("project", "alegra-free-lunch");

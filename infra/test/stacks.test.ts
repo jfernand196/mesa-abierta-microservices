@@ -2,7 +2,9 @@ import { App } from "aws-cdk-lib";
 import { Match, Template } from "aws-cdk-lib/assertions";
 import { beforeAll, describe, expect, it } from "vitest";
 import { ApiStack } from "../lib/api-stack";
+import { EventBusStack } from "../lib/event-bus-stack";
 import { OrdersStack } from "../lib/orders-stack";
+import { OUTBOX_SWEEP_CRON } from "../lib/outbox-sweep";
 
 let api: Template;
 let orders: Template;
@@ -11,10 +13,30 @@ beforeAll(() => {
   const app = new App();
   const env = { account: "123456789012", region: "us-east-1" };
   const apiStack = new ApiStack(app, "Api", { env });
-  const ordersStack = new OrdersStack(app, "Orders", { env, api: apiStack.api });
+  const busStack = new EventBusStack(app, "Events", { env });
+  const ordersStack = new OrdersStack(app, "Orders", {
+    env,
+    api: apiStack.api,
+    topic: busStack.topic,
+  });
   api = Template.fromStack(apiStack);
   orders = Template.fromStack(ordersStack);
 }, 60_000);
+
+interface Statement {
+  Action: string | string[];
+  Resource: unknown;
+}
+
+function statements(template: Template): Statement[] {
+  return Object.values(template.findResources("AWS::IAM::Policy")).flatMap(
+    (policy) =>
+      (policy as { Properties: { PolicyDocument: { Statement: Statement[] } } }).Properties
+        .PolicyDocument.Statement,
+  );
+}
+
+const actionsOf = (list: Statement[]) => list.flatMap((s) => [s.Action].flat());
 
 describe("ApiStack", () => {
   it("crea una HTTP API con throttling en el stage $default", () => {
@@ -27,19 +49,24 @@ describe("ApiStack", () => {
   });
 });
 
-describe("OrdersStack", () => {
-  it("crea la Lambda en ARM con Node 24 y el rol orders_service", () => {
-    orders.hasResourceProperties("AWS::Lambda::Function", {
-      Runtime: "nodejs24.x",
-      Architectures: ["arm64"],
-      Environment: {
-        Variables: Match.objectLike({
-          DB_USER: "orders_service",
-          DB_NAME: "neondb",
-          DB_PASSWORD_PARAM: "/alegra-free-lunch/db/orders-password",
-        }),
+describe("OrdersStack: Lambdas", () => {
+  it("crea list, create y sweep en ARM con Node 24, el rol orders_service y el topic", () => {
+    orders.resourcePropertiesCountIs(
+      "AWS::Lambda::Function",
+      {
+        Runtime: "nodejs24.x",
+        Architectures: ["arm64"],
+        Environment: {
+          Variables: Match.objectLike({
+            DB_USER: "orders_service",
+            DB_NAME: "neondb",
+            DB_PASSWORD_PARAM: "/alegra-free-lunch/db/orders-password",
+            EVENTS_TOPIC_ARN: Match.anyValue(),
+          }),
+        },
       },
-    });
+      3,
+    );
   });
 
   it("no pone la contraseña ni la URL directa en el template", () => {
@@ -47,34 +74,52 @@ describe("OrdersStack", () => {
     expect(json).not.toContain("direct-url");
     expect(json).not.toMatch(/PASSWORD"\s*:\s*"/);
   });
+});
 
-  it("solo permite leer el parámetro de la contraseña de orders", () => {
-    const policies = Object.values(orders.findResources("AWS::IAM::Policy"));
-    expect(policies).toHaveLength(1);
-    const statements = JSON.stringify(policies[0]);
-
-    expect(statements).toContain(":parameter/alegra-free-lunch/db/orders-password");
-    expect(statements).not.toMatch(/kitchen|warehouse|market|direct-url/);
+describe("OrdersStack: permisos", () => {
+  it("solo concede leer la contraseña de orders, publicar en el topic e invocar el barrido", () => {
+    const actions = new Set(actionsOf(statements(orders)));
+    expect([...actions].sort()).toEqual([
+      "lambda:InvokeFunction",
+      "sns:Publish",
+      "ssm:GetParameter",
+    ]);
   });
 
-  it("solo concede ssm:GetParameter, sin historial ni listados", () => {
-    const actions = Object.values(orders.findResources("AWS::IAM::Policy")).flatMap((policy) =>
-      (
-        policy as { Properties: { PolicyDocument: { Statement: { Action: string | string[] }[] } } }
-      ).Properties.PolicyDocument.Statement.flatMap((s) => s.Action),
-    );
-
-    expect(actions.filter((a) => a.startsWith("ssm:"))).toEqual(["ssm:GetParameter"]);
-    for (const forbidden of [
-      "ssm:GetParameterHistory",
-      "ssm:GetParameters",
-      "ssm:DescribeParameters",
-    ]) {
-      expect(actions).not.toContain(forbidden);
+  it("ssm:GetParameter solo sobre la contraseña de orders, sin historial ni listados", () => {
+    const ssm = statements(orders).filter((s) => actionsOf([s]).some((a) => a.startsWith("ssm:")));
+    expect(ssm).toHaveLength(3);
+    for (const statement of ssm) {
+      expect(statement.Action).toBe("ssm:GetParameter");
+      expect(JSON.stringify(statement.Resource)).toContain(
+        ":parameter/alegra-free-lunch/db/orders-password",
+      );
+      expect(JSON.stringify(statement.Resource)).not.toMatch(/kitchen|warehouse|market|direct-url/);
     }
   });
 
-  it("expone GET /orders", () => {
+  it("sns:Publish solo sobre el topic de eventos", () => {
+    const sns = statements(orders).filter((s) => actionsOf([s]).includes("sns:Publish"));
+    expect(sns).toHaveLength(3);
+    for (const statement of sns) {
+      expect(statement.Action).toBe("sns:Publish");
+      expect(JSON.stringify(statement.Resource)).toContain("EventsD32975C2");
+    }
+  });
+});
+
+describe("OrdersStack: rutas y barrido", () => {
+  it("expone GET y POST /orders", () => {
     orders.hasResourceProperties("AWS::ApiGatewayV2::Route", { RouteKey: "GET /orders" });
+    orders.hasResourceProperties("AWS::ApiGatewayV2::Route", { RouteKey: "POST /orders" });
+  });
+
+  it("programa el barrido de respaldo cada hora en el minuto 0 (ADR-11)", () => {
+    expect(OUTBOX_SWEEP_CRON).toBe("cron(0 * * * ? *)");
+    orders.hasResourceProperties("AWS::Scheduler::Schedule", {
+      ScheduleExpression: OUTBOX_SWEEP_CRON,
+      State: "ENABLED",
+      Target: { Arn: { "Fn::GetAtt": [Match.stringLikeRegexp("^OutboxSweepFunction"), "Arn"] } },
+    });
   });
 });

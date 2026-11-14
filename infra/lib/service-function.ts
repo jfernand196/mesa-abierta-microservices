@@ -4,6 +4,7 @@ import { PolicyStatement } from "aws-cdk-lib/aws-iam";
 import { Architecture, Runtime } from "aws-cdk-lib/aws-lambda";
 import { NodejsFunction } from "aws-cdk-lib/aws-lambda-nodejs";
 import { LogGroup, RetentionDays } from "aws-cdk-lib/aws-logs";
+import type { ITopic } from "aws-cdk-lib/aws-sns";
 import { StringParameter } from "aws-cdk-lib/aws-ssm";
 import type { Construct } from "constructs";
 import type { ServiceName } from "@alegra-free-lunch/shared";
@@ -15,6 +16,11 @@ export interface ServiceFunctionProps {
   service: ServiceName;
   /** Archivo en services/<service>/src/handlers/, sin extensión. */
   handler: string;
+  /**
+   * Topic de eventos si el servicio publica (outbox, ADR-11): agrega EVENTS_TOPIC_ARN y
+   * sns:Publish sobre ese topic. Toda Lambda del servicio lo necesita, porque todas barren.
+   */
+  topic?: ITopic;
 }
 
 /**
@@ -23,7 +29,7 @@ export interface ServiceFunctionProps {
  * Extiende NodejsFunction (en vez de envolverla) para conservar los IDs lógicos.
  */
 export class ServiceFunction extends NodejsFunction {
-  constructor(scope: Construct, id: string, { service, handler }: ServiceFunctionProps) {
+  constructor(scope: Construct, id: string, { service, handler, topic }: ServiceFunctionProps) {
     const passwordParameter = dbConfig.passwordParameter(service);
 
     super(scope, id, {
@@ -45,6 +51,7 @@ export class ServiceFunction extends NodejsFunction {
         DB_USER: `${service}_service`,
         // Solo el nombre: la Lambda lee la contraseña de SSM en el arranque en frío.
         DB_PASSWORD_PARAM: passwordParameter,
+        ...(topic ? { EVENTS_TOPIC_ARN: topic.topicArn } : {}),
       },
       bundling: {
         minify: true,
@@ -62,5 +69,7 @@ export class ServiceFunction extends NodejsFunction {
     this.addToRolePolicy(
       new PolicyStatement({ actions: ["ssm:GetParameter"], resources: [password.parameterArn] }),
     );
+    // Solo sns:Publish sobre este topic (PublishBatch se autoriza con sns:Publish).
+    topic?.grantPublish(this);
   }
 }
