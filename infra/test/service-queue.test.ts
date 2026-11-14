@@ -86,7 +86,7 @@ describe("EventBusStack", () => {
   });
 });
 
-describe("ServiceQueue", () => {
+describe("ServiceQueue: cola, DLQ y lotes", () => {
   it("el visibility timeout de cada cola de consumidor supera la antigüedad mínima del barrido", () => {
     const queues = [kitchen, market].flatMap((t) => Object.values(consumerQueues(t)));
     expect(queues).toHaveLength(2);
@@ -116,7 +116,9 @@ describe("ServiceQueue", () => {
       FunctionResponseTypes: ["ReportBatchItemFailures"],
     });
   });
+});
 
+describe("ServiceQueue: permisos, suscripción y alarma", () => {
   it("los permisos de SQS de cada consumidor apuntan solo a la cola de su servicio", () => {
     for (const template of [kitchen, market]) {
       const [queueId] = Object.keys(consumerQueues(template));
