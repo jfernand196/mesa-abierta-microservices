@@ -516,7 +516,7 @@ Cada servicio separa **dominio** (reglas puras, testeables sin AWS) de **infraes
 - [ ] Colas con DLQ y filtros (la construcción `ServiceQueue` está lista; cada cola se crea con su consumidor)
 - [x] `orders-service`: `POST /orders` (202 + publicación en lote con outbox, ADR-11)
 - [ ] `orders-service`: `GET /orders`, proyección de estados
-- [ ] `kitchen-service`: catálogo de recetas, asignación aleatoria, `GET /recipes`
+- [x] `kitchen-service`: catálogo de recetas, asignación aleatoria, `GET /recipes`
 - [ ] Tests unitarios del dominio
 
 ### Día 3 — Bodega y plaza (flujo completo)
@@ -554,6 +554,7 @@ Cada servicio separa **dominio** (reglas puras, testeables sin AWS) de **infraes
 
 - [ ] `README.md`: problema, demo, arquitectura, cómo correrlo, decisiones, uso de IA en el desarrollo
 - [ ] `docs/ARCHITECTURE.md`
+- [ ] Limpiar los datos de prueba en Neon (órdenes que quedaron en `PENDING` de los lotes del día 2, con sus asignaciones y outbox), con una migración o script revisado y mi confirmación
 - [ ] Revisión final con el enunciado (checklist de entregables)
 - [ ] Repo privado + `scouting@alegra.com` como colaborador
 - [ ] Entrega **por el formulario del correo**
