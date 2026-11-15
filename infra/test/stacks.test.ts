@@ -4,6 +4,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { AiStack } from "../lib/ai-stack";
 import { ApiStack } from "../lib/api-stack";
 import { DashboardStack } from "../lib/dashboard-stack";
 import { EventBusStack } from "../lib/event-bus-stack";
@@ -21,6 +22,7 @@ let warehouse: Template;
 let market: Template;
 let dashboard: Template;
 let web: Template;
+let ai: Template;
 
 beforeAll(() => {
   const app = new App();
@@ -49,6 +51,7 @@ beforeAll(() => {
   const warehouseStack = new WarehouseStack(app, "Warehouse", props);
   const marketStack = new MarketStack(app, "Market", props);
   const dashboardStack = new DashboardStack(app, "Dashboard", props);
+  const aiStack = new AiStack(app, "Ai", { env, api: apiStack.api });
   api = Template.fromStack(apiStack);
   orders = Template.fromStack(ordersStack);
   kitchen = Template.fromStack(kitchenStack);
@@ -56,6 +59,7 @@ beforeAll(() => {
   market = Template.fromStack(marketStack);
   dashboard = Template.fromStack(dashboardStack);
   web = Template.fromStack(webStack);
+  ai = Template.fromStack(aiStack);
   // Empaqueta con esbuild cada Lambda de los stacks: con la suite en paralelo pasa de 60 s.
 }, 300_000);
 
@@ -517,6 +521,53 @@ describe("DashboardStack: cola y ruta", () => {
     dashboard.hasResourceProperties("AWS::ApiGatewayV2::Route", { RouteKey: "GET /dashboard" });
     dashboard.hasResourceProperties("AWS::ApiGatewayV2::Route", {
       RouteKey: "GET /dashboard/orders/summary",
+    });
+  });
+});
+
+describe("AiStack: asistente con borradores en DynamoDB (ADR-15)", () => {
+  it("tabla on-demand con TTL en expiresAt", () => {
+    ai.hasResourceProperties("AWS::DynamoDB::GlobalTable", {
+      BillingMode: "PAY_PER_REQUEST",
+      TimeToLiveSpecification: { AttributeName: "expiresAt", Enabled: true },
+    });
+  });
+
+  it("Lambdas sin PostgreSQL, con 29 s para el agente y la URL de la API de los servicios", () => {
+    ai.resourcePropertiesCountIs(
+      "AWS::Lambda::Function",
+      {
+        Runtime: "nodejs24.x",
+        Timeout: 29,
+        Environment: {
+          Variables: Match.objectLike({
+            ANTHROPIC_API_KEY_PARAM: "/alegra-free-lunch/ai/anthropic-api-key",
+            SERVICES_API_URL: Match.anyValue(),
+            DB_USER: Match.absent(),
+          }),
+        },
+      },
+      2,
+    );
+  });
+
+  it("solo escribe en su tabla y solo lee la API key de Anthropic", () => {
+    expect([...new Set(actionsOf(statements(ai)))].sort()).toEqual([
+      "dynamodb:PutItem",
+      "dynamodb:UpdateItem",
+      "ssm:GetParameter",
+    ]);
+    const ssm = statements(ai).filter((s) => actionsOf([s]).includes("ssm:GetParameter"));
+    expect(ssm).toHaveLength(1);
+    expect(JSON.stringify(ssm[0]?.Resource)).toContain(
+      ":parameter/alegra-free-lunch/ai/anthropic-api-key",
+    );
+  });
+
+  it("expone POST /ai/ask y POST /ai/drafts/{id}/confirm", () => {
+    ai.hasResourceProperties("AWS::ApiGatewayV2::Route", { RouteKey: "POST /ai/ask" });
+    ai.hasResourceProperties("AWS::ApiGatewayV2::Route", {
+      RouteKey: "POST /ai/drafts/{id}/confirm",
     });
   });
 });

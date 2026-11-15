@@ -1,5 +1,6 @@
 import { App, Tags } from "aws-cdk-lib";
 import path from "node:path";
+import { AiStack } from "../lib/ai-stack";
 import { ApiStack } from "../lib/api-stack";
 import { REGION } from "../lib/config";
 import { DashboardStack } from "../lib/dashboard-stack";
@@ -31,5 +32,7 @@ new KitchenStack(app, "FreeLunchKitchen", { env, api, topic });
 new WarehouseStack(app, "FreeLunchWarehouse", { env, api, topic });
 new MarketStack(app, "FreeLunchMarket", { env, api, topic });
 new DashboardStack(app, "FreeLunchDashboard", { env, api, topic });
+// Sin topic: la IA no publica ni consume eventos; lee por la API de los servicios (ADR-14).
+new AiStack(app, "FreeLunchAi", { env, api });
 
 Tags.of(app).add("project", "alegra-free-lunch");
