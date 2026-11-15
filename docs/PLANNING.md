@@ -533,12 +533,12 @@ Cada servicio separa **dominio** (reglas puras, testeables sin AWS) de **infraes
 
 ### Día 3 — Bodega y plaza (flujo completo)
 
-- [ ] `warehouse-service`: transacción de reserva, movimientos, recepción de compras, `GET /inventory`; migración con columna `version` y siembra de 5 por ingrediente con versión 0 (§4.4, ADR-10)
-- [ ] `market-service`: compra con backoff + jitter, concurrencia máxima (2, luego 5; ADR-13), `GET /purchases`
+- [x] `warehouse-service`: transacción de reserva, movimientos, recepción de compras, `GET /inventory`; migración con columna `version` y siembra de 5 por ingrediente con versión 0 (§4.4, ADR-10)
+- [x] `market-service`: compra con backoff + jitter, concurrencia máxima (2, luego 5; ADR-13), `GET /purchases`
   - **Diseño mixto de reintentos** (ADR-11, "Compras en la plaza"): hasta 3 intentos rápidos por invocación; compra parcial → `ingredients.purchased`; sin compra → `ChangeMessageVisibility` con backoff creciente y `batchItemFailures`.
   - **`batchSize: 1`, timeout de 30 s, `maxReceiveCount: 20` y concurrencia máxima de 2, 5 tras el aumento de cuota** (§5.1, ADR-13). El consumidor procesa en secuencia: ≈ 2 s por mensaje en el caso típico y menos de 10 s en el peor. El visibility timeout sale solo de `ServiceQueue` (6 × 30 s = 180 s) y supera los 30 s del barrido. Requiere la opción `timeout` en `ServiceFunction` (hoy fija en 10 s); `ServiceQueue` ya acepta `batchSize` y `maxReceiveCount`.
 - [ ] Tests de integración: concurrencia sin stock negativo, idempotencia
-- [ ] **Hito:** pedir 50 platos y verlos llegar a `DELIVERED`
+- [ ] **Hito:** pedir 50 platos y verlos llegar a `DELIVERED` (10 platos verificados el día 3: todos `DELIVERED` en < 30 s, inventario sin negativos y cuadrado con los movimientos, DLQ y outbox vacíos; los 50 quedan para la prueba de carga)
 
 ### Día 4 — Dashboard
 
