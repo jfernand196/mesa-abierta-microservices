@@ -2,16 +2,19 @@ import type { Purchase } from "@alegra-free-lunch/shared";
 import { describe, expect, it } from "vitest";
 import { runTool, ToolInputError, type ToolPorts } from "../src/domain/tools";
 
-const purchase = (ingredient: Purchase["ingredient"], quantitySold: number, createdAt: string) =>
-  ({
-    id: 1,
-    orderId: "o",
-    ingredient,
-    requested: 2,
-    quantitySold,
-    attempt: 1,
-    createdAt,
-  }) as Purchase;
+const purchase = (
+  ingredient: Purchase["ingredient"],
+  quantitySold: number,
+  createdAt: string,
+): Purchase => ({
+  id: 1,
+  orderId: "o",
+  ingredient,
+  requested: 2,
+  quantitySold,
+  attempt: 1,
+  createdAt,
+});
 
 const ports = {
   purchases: () =>

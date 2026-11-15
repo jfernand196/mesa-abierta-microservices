@@ -2,11 +2,7 @@ import type { APIGatewayProxyStructuredResultV2 } from "aws-lambda";
 
 /** Códigos de error de la API (PLANNING §3.2, "Formato de error de la API"). */
 export type ErrorCode =
-  | "VALIDATION_ERROR"
-  | "NOT_FOUND"
-  | "CONFLICT"
-  | "RATE_LIMITED"
-  | "INTERNAL_ERROR";
+  "VALIDATION_ERROR" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "INTERNAL_ERROR";
 
 const STATUS: Record<ErrorCode, number> = {
   VALIDATION_ERROR: 400,
