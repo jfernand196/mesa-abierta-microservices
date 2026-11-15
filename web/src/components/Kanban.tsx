@@ -59,7 +59,7 @@ export function Kanban({ data, recipeNames, onStart }: KanbanProps) {
 
   const groups = groupByStatus(data);
   return (
-    <div className="grid snap-x snap-mandatory auto-cols-[minmax(11rem,80%)] grid-flow-col gap-3 overflow-x-auto pb-1 sm:auto-cols-[minmax(11rem,45%)] xl:grid-flow-row xl:grid-cols-5 xl:overflow-visible">
+    <div className="grid snap-x snap-mandatory items-start auto-cols-[minmax(11rem,80%)] grid-flow-col gap-3 overflow-x-auto pb-1 sm:auto-cols-[minmax(11rem,45%)] xl:grid-flow-row xl:grid-cols-5 xl:overflow-visible">
       {ORDER_STATUSES.map((status) => {
         const count = data.ordersByStatus[status];
         const cards = groups[status].slice(0, CARDS_PER_COLUMN);
@@ -78,6 +78,7 @@ export function Kanban({ data, recipeNames, onStart }: KanbanProps) {
                 {formatNumber(count)}
               </span>
             </header>
+            {cards.length === 0 && <p className="py-2 text-xs text-gray-500">Sin órdenes</p>}
             <ul className="grid gap-2">
               {cards.map((order) => (
                 <Ticket
