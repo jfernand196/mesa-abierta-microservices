@@ -189,12 +189,13 @@ PENDING → WAITING_INGREDIENTS → BUYING → PREPARING → DELIVERED
 
 La decisión se toma **según el patrón de acceso de cada servicio**:
 
-| Servicio    | Patrón de acceso                                         | Base       | Por qué                                         |
-| ----------- | -------------------------------------------------------- | ---------- | ----------------------------------------------- |
-| `warehouse` | Descuentos concurrentes de varios ingredientes por plato | PostgreSQL | Transacción: se descuentan **todos o ninguno**  |
-| `orders`    | Listar por estado y fecha, contar, paginar               | PostgreSQL | Filtros, orden y agregaciones flexibles con SQL |
-| `market`    | Insertar intentos de compra, agregar por ingrediente     | PostgreSQL | Reportes para el dashboard y la IA              |
-| `kitchen`   | Leer recetas (catálogo fijo), registrar asignaciones     | PostgreSQL | Catálogo pequeño y relacional                   |
+| Servicio    | Patrón de acceso                                         | Base       | Por qué                                                                 |
+| ----------- | -------------------------------------------------------- | ---------- | ----------------------------------------------------------------------- |
+| `warehouse` | Descuentos concurrentes de varios ingredientes por plato | PostgreSQL | Transacción: se descuentan **todos o ninguno**                          |
+| `orders`    | Listar por estado y fecha, contar, paginar               | PostgreSQL | Filtros, orden y agregaciones flexibles con SQL                         |
+| `market`    | Insertar intentos de compra, agregar por ingrediente     | PostgreSQL | Reportes para el dashboard y la IA                                      |
+| `kitchen`   | Leer recetas (catálogo fijo), registrar asignaciones     | PostgreSQL | Catálogo pequeño y relacional                                           |
+| `ai`        | Guardar un borrador y confirmarlo por id; vence solo     | DynamoDB   | Dato temporal leído por clave, con TTL y escritura condicional (ADR-15) |
 
 **Una sola instancia, un schema y un usuario por servicio.** Cada usuario solo tiene permisos sobre su schema, así que un servicio no puede leer las tablas de otro aunque compartan instancia (patrón _database-per-service_ en versión económica).
 

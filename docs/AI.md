@@ -1,0 +1,85 @@
+# Asistente de IA de Mesa Abierta
+
+Este documento explica qué hace el asistente, para qué caso de uso existe, cómo está construido y por qué aporta valor real. Las decisiones de diseño están en `docs/PLANNING.md` (§7, ADR-07, ADR-14 y ADR-15).
+
+## Caso de uso
+
+El gerente de la jornada no es técnico y está en pleno evento, muchas veces desde el celular. Necesita respuestas rápidas sin navegar tablas ni cruzar pestañas:
+
+- "¿Qué ingredientes están agotados?"
+- "¿Qué compras fallaron hoy?"
+- "¿Cuántos platos se entregaron hoy y cuánto tardan en promedio?"
+- "¿Qué receta lleva más pollo?"
+- "Pide 2 platos"
+
+El botón **✨ Asistente** abre un panel lateral. En el estado vacío muestra preguntas sugeridas; cada respuesta trae un texto corto y, cuando hay una lista, una **tabla exportable a CSV**. Si el gerente pide platos, el asistente prepara un **borrador** y el pedido real solo se crea cuando él pulsa **Confirmar pedido**.
+
+## Por qué aporta valor real
+
+- **Respuestas con datos reales, no inventadas.** El modelo no tiene cifras propias: elige una tool, el backend la ejecuta contra las APIs de los servicios y el modelo redacta con ese resultado. Si un servicio falla, la tool devuelve un error y el asistente lo dice en vez de suponer.
+- **Responde preguntas que la pantalla no responde de un vistazo.** El tablero muestra el estado actual; preguntas como "¿qué compras fallaron hoy?" o "¿cuánto tarda un plato en promedio?" cruzan historial, filtros y fechas. El asistente las resuelve en una frase y deja la tabla lista para exportar.
+- **Acción con humano en el circuito.** La IA nunca ejecuta sola una acción con efectos: `propose_order` solo deja un borrador que vence a los 15 minutos. La confirmación es una escritura condicional en DynamoDB, así que un doble clic no crea dos pedidos.
+- **Mismo lenguaje del negocio.** Habla en español, nombra ingredientes y estados como los ve el gerente y muestra horas de Bogotá.
+
+## Enfoque
+
+```mermaid
+sequenceDiagram
+    participant G as Gerente (panel)
+    participant AI as ai-service (Lambda)
+    participant C as API de Claude
+    participant S as APIs de los servicios
+    participant D as DynamoDB (borradores)
+
+    G->>AI: POST /ai/ask { conversationId, question, history }
+    AI->>AI: valida entrada y throttling (por IP y global)
+    loop hasta 6 pasos o 24 s
+        AI->>C: messages + tools
+        C-->>AI: tool_use (p. ej. get_inventory)
+        AI->>S: GET /dashboard, /dashboard/orders/summary, /purchases, /recipes
+        AI-->>C: tool_result (JSON validado)
+    end
+    C-->>AI: { text, table } (salida estructurada)
+    AI-->>G: { text, table, draft }
+    G->>AI: POST /ai/drafts/{id}/confirm
+    AI->>D: PENDING → CONFIRMED (condicional, no vencido)
+    AI->>S: POST /orders
+```
+
+### Agente con tool use
+
+Bucle propio sobre la API de Claude (`claude-opus-5-5`, esfuerzo `low` para responder rápido en un chat). Cada paso envía el historial, el modelo pide una o varias tools, el backend las ejecuta en paralelo y devuelve todos los resultados en un solo mensaje. Cuando el modelo termina, su respuesta final sigue un esquema JSON (`output_config.format`): `{ text, table }`, con `table` nulo cuando no aporta. Si el modelo rechaza una solicitud, la API la reintenta con un modelo de respaldo (`fallbacks: "default"`).
+
+| Tool                   | Fuente (ADR-14)                         | Para qué                                                                  |
+| ---------------------- | --------------------------------------- | ------------------------------------------------------------------------- |
+| `get_inventory`        | `GET /dashboard` (dashboard-service)    | Stock actual de los 10 ingredientes                                       |
+| `get_orders_summary`   | `GET /dashboard/orders/summary?from&to` | Órdenes por estado y por receta, y tiempo promedio de entrega, por rango  |
+| `get_purchase_history` | `GET /purchases` (market-service)       | Intentos de compra, incluidos los fallidos; filtros por ingrediente y hoy |
+| `get_recipes`          | `GET /recipes` (kitchen-service)        | Recetas con sus ingredientes                                              |
+| `propose_order`        | DynamoDB (borrador)                     | Deja un borrador de pedido para confirmar con un clic                     |
+
+Las tools leen por las **APIs HTTP** de los servicios y nunca por el schema de otro servicio. La proyección de dashboard no tiene las compras fallidas, que solo viven en market; leerlas por su API evita cambiar el contrato de eventos (ADR-14).
+
+### Límites y seguridad
+
+- **Entrada:** pregunta de 1 a 500 caracteres; historial de máximo 10 turnos de 2000 caracteres; `conversationId` UUID. Todo se valida antes de llamar al modelo.
+- **Pasos del agente:** máximo 6 llamadas al modelo por pregunta y 24 s en total, porque API Gateway corta a los 30 s. Si se agota, el asistente lo dice y sugiere una pregunta más concreta.
+- **Respuestas de las tools y del modelo:** se validan antes de usarse. Una tabla malformada se descarta y se muestra solo el texto.
+- **Throttling de `POST /ai/ask`:** contadores atómicos en DynamoDB por ventana de un minuto: 10 preguntas por IP y 60 en total (acota el gasto en la API de Claude), además del límite general del stage de API Gateway. Responde 429 con el formato de error común.
+- **Alcance:** el prompt de sistema limita al asistente a la operación del restaurante.
+- **Secretos:** la API key de Anthropic vive en SSM (`/alegra-free-lunch/ai/anthropic-api-key`, SecureString) y solo la Lambda de `ask` puede leerla.
+- **IAM:** `ask` solo puede `PutItem`/`UpdateItem` sobre su tabla; `confirm` solo `UpdateItem`.
+
+### Trazabilidad
+
+Cada tool call deja una línea JSON en CloudWatch con `tool`, `input`, `durationMs`, `ok` y `conversationId`; cada paso del agente registra el `stop_reason` y el uso de tokens. Con Logs Insights se reconstruye una conversación completa filtrando por `conversationId`.
+
+### Borradores (ADR-15)
+
+Tabla DynamoDB on-demand con TTL en `expiresAt` (15 minutos). Confirmar hace `UpdateItem` con la condición `status = PENDING AND expiresAt > ahora`: el TTL de DynamoDB borra con atraso, así que la condición también revisa el vencimiento. Si la condición falla, la respuesta distingue borrador inexistente (404), vencido (404) o ya confirmado (409). Si `POST /orders` falla, el borrador vuelve a `PENDING` para reintentar.
+
+## Trabajo futuro
+
+- **Servidor MCP** con las mismas tools, para consultar la operación desde Claude, Cursor u otro cliente MCP (PLANNING §7.3).
+- **Respuestas en streaming** para mostrar el texto mientras se genera.
+- **Historial completo de compras con filtro por fecha** en market, para no depender de los últimos 100 intentos.
