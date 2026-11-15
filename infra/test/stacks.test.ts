@@ -2,6 +2,7 @@ import { App } from "aws-cdk-lib";
 import { Match, Template } from "aws-cdk-lib/assertions";
 import { beforeAll, describe, expect, it } from "vitest";
 import { ApiStack } from "../lib/api-stack";
+import { DashboardStack } from "../lib/dashboard-stack";
 import { EventBusStack } from "../lib/event-bus-stack";
 import { KitchenStack } from "../lib/kitchen-stack";
 import { MarketStack } from "../lib/market-stack";
@@ -14,6 +15,7 @@ let orders: Template;
 let kitchen: Template;
 let warehouse: Template;
 let market: Template;
+let dashboard: Template;
 
 beforeAll(() => {
   const app = new App();
@@ -34,11 +36,13 @@ beforeAll(() => {
   const props = { env, api: apiStack.api, topic: busStack.topic };
   const warehouseStack = new WarehouseStack(app, "Warehouse", props);
   const marketStack = new MarketStack(app, "Market", props);
+  const dashboardStack = new DashboardStack(app, "Dashboard", props);
   api = Template.fromStack(apiStack);
   orders = Template.fromStack(ordersStack);
   kitchen = Template.fromStack(kitchenStack);
   warehouse = Template.fromStack(warehouseStack);
   market = Template.fromStack(marketStack);
+  dashboard = Template.fromStack(dashboardStack);
   // Empaqueta con esbuild cada Lambda de los stacks: con la suite en paralelo pasa de 60 s.
 }, 300_000);
 
@@ -64,6 +68,17 @@ describe("ApiStack", () => {
       StageName: "$default",
       AutoDeploy: true,
       DefaultRouteSettings: { ThrottlingRateLimit: 20, ThrottlingBurstLimit: 50 },
+    });
+  });
+
+  it("habilita CORS para el dashboard: GET y POST con content-type", () => {
+    api.hasResourceProperties("AWS::ApiGatewayV2::Api", {
+      CorsConfiguration: {
+        AllowOrigins: ["*"],
+        AllowMethods: ["GET", "POST"],
+        AllowHeaders: ["content-type"],
+        MaxAge: 86400,
+      },
     });
   });
 });
@@ -399,5 +414,93 @@ describe("MarketStack: compras en la plaza (ADR-11)", () => {
 
   it("expone GET /purchases", () => {
     market.hasResourceProperties("AWS::ApiGatewayV2::Route", { RouteKey: "GET /purchases" });
+  });
+});
+
+describe("DashboardStack: proyección de lectura (ADR-10)", () => {
+  it("crea consumidor y GET en ARM con Node 24 y el rol dashboard_service, sin topic", () => {
+    dashboard.resourceCountIs("AWS::Lambda::Function", 2);
+    dashboard.resourcePropertiesCountIs(
+      "AWS::Lambda::Function",
+      {
+        Runtime: "nodejs24.x",
+        Architectures: ["arm64"],
+        Environment: {
+          Variables: Match.objectLike({
+            DB_USER: "dashboard_service",
+            DB_PASSWORD_PARAM: "/alegra-free-lunch/db/dashboard-password",
+            EVENTS_TOPIC_ARN: Match.absent(),
+          }),
+        },
+      },
+      2,
+    );
+  });
+
+  it("solo concede su contraseña y consumir su cola: no publica ni tiene barrido", () => {
+    expect([...new Set(actionsOf(statements(dashboard)))].sort()).toEqual([
+      "sqs:ChangeMessageVisibility",
+      "sqs:DeleteMessage",
+      "sqs:GetQueueAttributes",
+      "sqs:GetQueueUrl",
+      "sqs:ReceiveMessage",
+      "ssm:GetParameter",
+    ]);
+    dashboard.resourceCountIs("AWS::Scheduler::Schedule", 0);
+  });
+
+  it("ssm:GetParameter solo sobre la contraseña de dashboard", () => {
+    const ssm = statements(dashboard).filter((s) =>
+      actionsOf([s]).some((a) => a.startsWith("ssm:")),
+    );
+    expect(ssm).toHaveLength(2);
+    for (const statement of ssm) {
+      expect(JSON.stringify(statement.Resource)).toContain(
+        ":parameter/alegra-free-lunch/db/dashboard-password",
+      );
+    }
+  });
+
+  it("los permisos de SQS apuntan solo a la cola de dashboard, no a su DLQ (ADR-11)", () => {
+    const sqs = statements(dashboard).filter((s) =>
+      actionsOf([s]).some((a) => a.startsWith("sqs:")),
+    );
+    expect(sqs).toHaveLength(1);
+    expect(sqs[0]?.Resource).toEqual({
+      "Fn::GetAtt": [expect.stringMatching(/^EventsQueue/), "Arn"],
+    });
+  });
+});
+
+describe("DashboardStack: cola y ruta", () => {
+  it("suscribe su cola con los eventos de §3.2 y consume con los valores por defecto", () => {
+    dashboard.resourceCountIs("AWS::SNS::Subscription", 1);
+    dashboard.hasResourceProperties("AWS::SNS::Subscription", {
+      RawMessageDelivery: true,
+      FilterPolicy: {
+        type: [
+          "order.created",
+          "order.recipe_assigned",
+          "order.preparing",
+          "order.delivered",
+          "ingredients.reserved",
+          "ingredients.missing",
+          "ingredients.purchased",
+        ],
+      },
+    });
+    dashboard.hasResourceProperties("AWS::Lambda::EventSourceMapping", {
+      BatchSize: 10,
+      FunctionResponseTypes: ["ReportBatchItemFailures"],
+      ScalingConfig: { MaximumConcurrency: 2 },
+    });
+    dashboard.hasResourceProperties("AWS::SQS::Queue", {
+      VisibilityTimeout: 60,
+      RedrivePolicy: Match.objectLike({ maxReceiveCount: 3 }),
+    });
+  });
+
+  it("expone GET /dashboard", () => {
+    dashboard.hasResourceProperties("AWS::ApiGatewayV2::Route", { RouteKey: "GET /dashboard" });
   });
 });

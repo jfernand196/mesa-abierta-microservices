@@ -1,5 +1,5 @@
-import { CfnOutput, Stack, type StackProps } from "aws-cdk-lib";
-import { HttpApi, HttpStage } from "aws-cdk-lib/aws-apigatewayv2";
+import { CfnOutput, Duration, Stack, type StackProps } from "aws-cdk-lib";
+import { CorsHttpMethod, HttpApi, HttpStage } from "aws-cdk-lib/aws-apigatewayv2";
 import type { Construct } from "constructs";
 
 /**
@@ -16,6 +16,15 @@ export class ApiStack extends Stack {
       apiName: "alegra-free-lunch",
       // El stage $default se crea a mano para poder ponerle throttling.
       createDefaultStage: false,
+      // El dashboard (React, S3 + CloudFront o Vite en local) llama a la API desde otro origen.
+      // Origen abierto: la API es pública y sin credenciales, así que CORS no la protege (eso lo
+      // hace el throttling); se restringe al dominio de CloudFront cuando exista.
+      corsPreflight: {
+        allowOrigins: ["*"],
+        allowMethods: [CorsHttpMethod.GET, CorsHttpMethod.POST],
+        allowHeaders: ["content-type"],
+        maxAge: Duration.days(1),
+      },
     });
 
     const stage = new HttpStage(this, "DefaultStage", {
