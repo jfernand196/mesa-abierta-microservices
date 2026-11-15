@@ -3,6 +3,8 @@
 // navegador lo importa desde `@alegra-free-lunch/shared/api`.
 import type { Ingredient, IngredientQuantity } from "./ingredients";
 
+export type { Ingredient, IngredientQuantity };
+
 /** Estados en el orden en que avanza una orden (PLANNING §3.4): ninguna proyección retrocede. */
 export const ORDER_STATUSES = [
   "PENDING",
