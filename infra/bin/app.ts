@@ -1,4 +1,5 @@
 import { App, Tags } from "aws-cdk-lib";
+import path from "node:path";
 import { ApiStack } from "../lib/api-stack";
 import { REGION } from "../lib/config";
 import { DashboardStack } from "../lib/dashboard-stack";
@@ -7,11 +8,21 @@ import { KitchenStack } from "../lib/kitchen-stack";
 import { MarketStack } from "../lib/market-stack";
 import { OrdersStack } from "../lib/orders-stack";
 import { WarehouseStack } from "../lib/warehouse-stack";
+import { WebStack } from "../lib/web-stack";
 
 const app = new App();
 const env = { account: process.env.CDK_DEFAULT_ACCOUNT, region: REGION };
 
-const { api } = new ApiStack(app, "FreeLunchApi", { env });
+// El dashboard no depende de la API en CDK (su URL va en el build); la API sí usa el dominio de
+// CloudFront para el CORS, así que el stack web va primero.
+const { distribution } = new WebStack(app, "FreeLunchWeb", {
+  env,
+  distPath: path.resolve(import.meta.dirname, "../../web/dist"),
+});
+const { api } = new ApiStack(app, "FreeLunchApi", {
+  env,
+  allowedOrigins: [`https://${distribution.distributionDomainName}`],
+});
 // Los stacks de servicio reciben el topic cuando publican o consumen eventos.
 const { topic } = new EventBusStack(app, "FreeLunchEvents", { env });
 

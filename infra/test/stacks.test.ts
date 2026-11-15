@@ -1,6 +1,9 @@
 import { App } from "aws-cdk-lib";
 import { Match, Template } from "aws-cdk-lib/assertions";
 import { beforeAll, describe, expect, it } from "vitest";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { ApiStack } from "../lib/api-stack";
 import { DashboardStack } from "../lib/dashboard-stack";
 import { EventBusStack } from "../lib/event-bus-stack";
@@ -9,6 +12,7 @@ import { MarketStack } from "../lib/market-stack";
 import { OrdersStack } from "../lib/orders-stack";
 import { OUTBOX_SWEEP_CRON } from "../lib/outbox-sweep";
 import { WarehouseStack } from "../lib/warehouse-stack";
+import { WebStack } from "../lib/web-stack";
 
 let api: Template;
 let orders: Template;
@@ -16,11 +20,19 @@ let kitchen: Template;
 let warehouse: Template;
 let market: Template;
 let dashboard: Template;
+let web: Template;
 
 beforeAll(() => {
   const app = new App();
   const env = { account: "123456789012", region: "us-east-1" };
-  const apiStack = new ApiStack(app, "Api", { env });
+  // Build falso del dashboard: el stack solo exige que exista index.html.
+  const distPath = fs.mkdtempSync(path.join(os.tmpdir(), "web-dist-"));
+  fs.writeFileSync(path.join(distPath, "index.html"), "<!doctype html>");
+  const webStack = new WebStack(app, "Web", { env, distPath });
+  const apiStack = new ApiStack(app, "Api", {
+    env,
+    allowedOrigins: [`https://${webStack.distribution.distributionDomainName}`],
+  });
   const busStack = new EventBusStack(app, "Events", { env });
   const ordersStack = new OrdersStack(app, "Orders", {
     env,
@@ -43,6 +55,7 @@ beforeAll(() => {
   warehouse = Template.fromStack(warehouseStack);
   market = Template.fromStack(marketStack);
   dashboard = Template.fromStack(dashboardStack);
+  web = Template.fromStack(webStack);
   // Empaqueta con esbuild cada Lambda de los stacks: con la suite en paralelo pasa de 60 s.
 }, 300_000);
 
@@ -71,10 +84,10 @@ describe("ApiStack", () => {
     });
   });
 
-  it("habilita CORS para el dashboard: GET y POST con content-type", () => {
+  it("CORS solo para el dominio de CloudFront del dashboard: GET y POST con content-type", () => {
     api.hasResourceProperties("AWS::ApiGatewayV2::Api", {
       CorsConfiguration: {
-        AllowOrigins: ["*"],
+        AllowOrigins: [{ "Fn::Join": ["", ["https://", { "Fn::ImportValue": Match.anyValue() }]] }],
         AllowMethods: ["GET", "POST"],
         AllowHeaders: ["content-type"],
         MaxAge: 86400,
@@ -502,5 +515,35 @@ describe("DashboardStack: cola y ruta", () => {
 
   it("expone GET /dashboard", () => {
     dashboard.hasResourceProperties("AWS::ApiGatewayV2::Route", { RouteKey: "GET /dashboard" });
+  });
+});
+
+describe("WebStack: dashboard en S3 + CloudFront", () => {
+  it("bucket privado, solo por HTTPS, servido por CloudFront con OAC y cabeceras de seguridad", () => {
+    web.hasResourceProperties("AWS::S3::Bucket", {
+      PublicAccessBlockConfiguration: {
+        BlockPublicAcls: true,
+        BlockPublicPolicy: true,
+        IgnorePublicAcls: true,
+        RestrictPublicBuckets: true,
+      },
+    });
+    web.resourceCountIs("AWS::CloudFront::OriginAccessControl", 1);
+    web.hasResourceProperties("AWS::CloudFront::Distribution", {
+      DistributionConfig: Match.objectLike({
+        DefaultRootObject: "index.html",
+        DefaultCacheBehavior: Match.objectLike({
+          ViewerProtocolPolicy: "redirect-to-https",
+          ResponseHeadersPolicyId: Match.anyValue(),
+        }),
+      }),
+    });
+  });
+
+  it("sin build del dashboard falla con un mensaje claro", () => {
+    const app = new App();
+    expect(() => new WebStack(app, "NoBuild", { distPath: os.tmpdir() + "/no-existe" })).toThrow(
+      /npm run build:web/,
+    );
   });
 });

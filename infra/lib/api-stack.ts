@@ -6,21 +6,25 @@ import type { Construct } from "constructs";
  * API HTTP compartida por todos los servicios. Cada stack de servicio agrega sus rutas,
  * así ninguno depende de otro y este stack no conoce a los servicios.
  */
+export interface ApiStackProps extends StackProps {
+  /** Orígenes que pueden llamar a la API desde el navegador: el dominio de CloudFront del dashboard. */
+  allowedOrigins: string[];
+}
+
 export class ApiStack extends Stack {
   readonly api: HttpApi;
 
-  constructor(scope: Construct, id: string, props?: StackProps) {
+  constructor(scope: Construct, id: string, props: ApiStackProps) {
     super(scope, id, props);
 
     this.api = new HttpApi(this, "HttpApi", {
       apiName: "alegra-free-lunch",
       // El stage $default se crea a mano para poder ponerle throttling.
       createDefaultStage: false,
-      // El dashboard (React, S3 + CloudFront o Vite en local) llama a la API desde otro origen.
-      // Origen abierto: la API es pública y sin credenciales, así que CORS no la protege (eso lo
-      // hace el throttling); se restringe al dominio de CloudFront cuando exista.
+      // Solo el dashboard en CloudFront llama a la API desde el navegador. En desarrollo, Vite
+      // reenvía /api con su proxy (web/vite.config.ts), así que localhost no necesita CORS.
       corsPreflight: {
-        allowOrigins: ["*"],
+        allowOrigins: props.allowedOrigins,
         allowMethods: [CorsHttpMethod.GET, CorsHttpMethod.POST],
         allowHeaders: ["content-type"],
         maxAge: Duration.days(1),
