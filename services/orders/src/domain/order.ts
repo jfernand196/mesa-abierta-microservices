@@ -1,23 +1,5 @@
-/** Estados en el orden en que avanza una orden (PLANNING §3.4): la proyección nunca retrocede. */
-export const ORDER_STATUSES = [
-  "PENDING",
-  "WAITING_INGREDIENTS",
-  "BUYING",
-  "PREPARING",
-  "DELIVERED",
-] as const;
-
-export type OrderStatus = (typeof ORDER_STATUSES)[number];
-
-export interface Order {
-  id: string;
-  batchId: string;
-  status: OrderStatus;
-  recipeId: string | null;
-  createdAt: string;
-  updatedAt: string;
-  deliveredAt: string | null;
-}
+// Estados y forma de la orden: contrato de la API en shared (PLANNING §3.4).
+export { ORDER_STATUSES, type Order, type OrderStatus } from "@alegra-free-lunch/shared";
 
 export const DEFAULT_LIST_LIMIT = 50;
 export const MAX_LIST_LIMIT = 100;

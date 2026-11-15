@@ -1,6 +1,6 @@
-import type { DomainEvent } from "@alegra-free-lunch/shared";
+import { MAX_BATCH_QUANTITY, type DomainEvent } from "@alegra-free-lunch/shared";
 
-export const MAX_BATCH_QUANTITY = 500;
+export { MAX_BATCH_QUANTITY };
 
 /** Valida el cuerpo de `POST /orders` (`{ "quantity": n }`); `null` si no es un entero de 1 a 500. */
 export function parseBatchQuantity(body: string | undefined): number | null {

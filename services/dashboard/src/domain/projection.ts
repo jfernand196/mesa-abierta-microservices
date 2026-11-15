@@ -1,18 +1,12 @@
-import type { DomainEvent, IngredientQuantity, StockLevel } from "@alegra-free-lunch/shared";
+import type {
+  DomainEvent,
+  IngredientQuantity,
+  OrderStatus,
+  StockLevel,
+} from "@alegra-free-lunch/shared";
 
-/**
- * Estados en el orden en que avanza una orden (PLANNING §3.4): la proyección nunca retrocede.
- * Mismo orden que `orders-service`: GET /dashboard y GET /orders deben coincidir.
- */
-export const ORDER_STATUSES = [
-  "PENDING",
-  "WAITING_INGREDIENTS",
-  "BUYING",
-  "PREPARING",
-  "DELIVERED",
-] as const;
-
-export type OrderStatus = (typeof ORDER_STATUSES)[number];
+// Mismo orden que `orders-service` (contrato en shared): GET /dashboard y GET /orders coinciden.
+export { ORDER_STATUSES, type OrderStatus } from "@alegra-free-lunch/shared";
 
 /** Cambio de una orden; el repositorio lo aplica solo hacia adelante. */
 export interface OrderChange {

@@ -1,15 +1,5 @@
-import type { Ingredient } from "@alegra-free-lunch/shared";
-
-/** Un intento de compra de `market.purchases`, para `GET /purchases`. */
-export interface Purchase {
-  id: number;
-  orderId: string;
-  ingredient: Ingredient;
-  requested: number;
-  quantitySold: number;
-  attempt: number;
-  createdAt: string;
-}
+/** Un intento de compra de `market.purchases`: contrato de `GET /purchases` en shared. */
+export type { Purchase } from "@alegra-free-lunch/shared";
 
 export const DEFAULT_LIST_LIMIT = 50;
 export const MAX_LIST_LIMIT = 100;

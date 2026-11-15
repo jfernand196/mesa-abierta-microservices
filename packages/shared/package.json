@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./api": "./src/api.ts",
     "./db": "./src/db/index.ts",
     "./aws": "./src/aws/index.ts"
   },

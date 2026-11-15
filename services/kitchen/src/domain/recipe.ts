@@ -1,11 +1,7 @@
-import type { IngredientQuantity } from "@alegra-free-lunch/shared";
+import type { Recipe } from "@alegra-free-lunch/shared";
 
 /** Receta del catálogo (PLANNING §2); el catálogo vive en `kitchen.recipes`. */
-export interface Recipe {
-  id: string;
-  name: string;
-  ingredients: IngredientQuantity[];
-}
+export type { Recipe };
 
 /** Receta al azar, con la misma probabilidad para todas. `random` devuelve [0, 1). */
 export function pickRecipe(recipes: readonly Recipe[], random: () => number): Recipe {
