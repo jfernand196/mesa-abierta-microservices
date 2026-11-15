@@ -18,12 +18,17 @@ export function Inventory({ inventory }: { inventory: DashboardStock[] }) {
       {inventory.map(({ ingredient, quantity }) => {
         const level = stockLevel(quantity);
         return (
+          // Celular: nombre, cantidad y estado arriba, y la barra a todo el ancho debajo.
+          // Desde sm, todo en una fila con espacio para "Salsa de tomate".
           <li
             key={ingredient}
-            className="grid grid-cols-[6.5rem_minmax(0,1fr)_2rem_6.5rem] items-center gap-3 text-sm"
+            className="grid grid-cols-[minmax(0,1fr)_2rem_6.5rem] items-center gap-x-3 gap-y-1.5 text-sm sm:grid-cols-[8.5rem_minmax(0,1fr)_2rem_6.5rem]"
           >
-            <span className="truncate">{INGREDIENT_LABELS[ingredient]}</span>
-            <span className="h-2 overflow-hidden rounded-full bg-gray-100" aria-hidden="true">
+            <span>{INGREDIENT_LABELS[ingredient]}</span>
+            <span
+              className="order-last col-span-3 h-2 overflow-hidden rounded-full bg-gray-100 sm:order-none sm:col-span-1"
+              aria-hidden="true"
+            >
               <span
                 className={cn(
                   "block h-full rounded-full transition-[width] duration-500",
