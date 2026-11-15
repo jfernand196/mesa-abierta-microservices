@@ -555,10 +555,10 @@ Cada servicio separa **dominio** (reglas puras, testeables sin AWS) de **infraes
 ### Día 4 — Dashboard
 
 - [x] `dashboard-service` (ADR-10): schema, rol y migración propios (con el _backfill_ del inventario desde `warehouse.inventory`, cantidad y versión actuales; ADR-10); consumidor idempotente de los eventos; `GET /dashboard` (desplegado el 15 de noviembre: 5 platos `DELIVERED` en ~6 s en `GET /dashboard`, inventario idéntico a `GET /inventory` en cantidad y versión, DLQ vacías)
-- [ ] KPIs, botón de pedido, kanban de órdenes, inventario
-- [ ] Historiales (compras y pedidos) con filtro, paginación y CSV; vista de recetas
-- [ ] Polling, estados vacíos, responsive
-- [ ] Despliegue en S3 + CloudFront
+- [x] KPIs, botón de pedido (diálogo de una sola pregunta), kanban de órdenes con conteo por columna y "+N más", inventario con con stock / poco stock / agotado
+- [x] Historiales (compras y pedidos) con filtro, paginación y CSV; vista de recetas (filtro y paginación en el navegador sobre los últimos 100 de `GET /orders` y `GET /purchases`; paginar en el servidor queda como mejora)
+- [x] Polling, estados vacíos, responsive
+- [x] Despliegue en S3 + CloudFront (`FreeLunchWeb`, bucket privado con OAC; CORS de la API restringido a ese dominio). Identidad **Mesa Abierta**: Tailwind, shadcn/ui (pestañas, tablas, diálogo, avisos), lucide-react, Inter; índigo como único color de acción y verde/ámbar/rojo solo para estados. Verificado el 15 de noviembre: 3 platos pedidos desde la página llegaron a `DELIVERED` en el kanban.
 
 ### Día 5 — IA
 
