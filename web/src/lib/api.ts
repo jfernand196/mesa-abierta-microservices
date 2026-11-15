@@ -1,5 +1,8 @@
 import {
   MAX_BATCH_QUANTITY,
+  type AskRequest,
+  type AskResponse,
+  type ConfirmDraftResponse,
   type CreateOrdersResponse,
   type DashboardView,
   type Order,
@@ -50,4 +53,14 @@ export const api = {
   purchases: async () =>
     (await request<{ purchases: Purchase[] }>(`/purchases?limit=${HISTORY_LIMIT}`)).purchases,
   recipes: async () => (await request<{ recipes: Recipe[] }>("/recipes")).recipes,
+  ask: (body: AskRequest) =>
+    request<AskResponse>("/ai/ask", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    }),
+  confirmDraft: (id: string) =>
+    request<ConfirmDraftResponse>(`/ai/drafts/${encodeURIComponent(id)}/confirm`, {
+      method: "POST",
+    }),
 };

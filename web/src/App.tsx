@@ -1,6 +1,7 @@
 import { Sparkles, UtensilsCrossed, WifiOff } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
+import { AssistantPanel } from "./components/AssistantPanel";
 import { Card } from "./components/Card";
 import { History } from "./components/History";
 import { Inventory } from "./components/Inventory";
@@ -23,6 +24,7 @@ export function App() {
   );
   const [ordering, setOrdering] = useState(false);
   const startOrder = () => setOrdering(true);
+  const [assisting, setAssisting] = useState(false);
 
   // Un aviso por caída de conexión, no uno cada 2 s: sonner reemplaza el toast con el mismo id.
   useEffect(() => {
@@ -39,13 +41,8 @@ export function App() {
             <h1 className="text-lg font-semibold">Mesa Abierta</h1>
             <p className="text-sm text-gray-600">Jornada de almuerzo gratis, en vivo</p>
           </div>
-          {/* Reservado para el agente de IA (día 5): abrirá un panel lateral. En celular, solo ícono. */}
-          <Button
-            variant="ghost"
-            disabled
-            title="Asistente: disponible pronto"
-            aria-label="Asistente"
-          >
+          {/* Abre el panel lateral del asistente (PLANNING §7). En celular, solo ícono. */}
+          <Button variant="ghost" onClick={() => setAssisting(true)} aria-label="Asistente">
             <Sparkles aria-hidden="true" /> <span className="hidden sm:inline">Asistente</span>
           </Button>
           <Button variant="primary" onClick={startOrder} className="w-full sm:w-auto">
@@ -71,6 +68,7 @@ export function App() {
       </main>
 
       <OrderDialog open={ordering} onOpenChange={setOrdering} onOrdered={refresh} />
+      <AssistantPanel open={assisting} onOpenChange={setAssisting} onOrdered={refresh} />
       <Toaster />
     </>
   );
