@@ -554,7 +554,7 @@ Cada servicio separa **dominio** (reglas puras, testeables sin AWS) de **infraes
 
 ### Día 4 — Dashboard
 
-- [ ] `dashboard-service` (ADR-10): schema, rol y migración propios (con el _backfill_ del inventario desde `warehouse.inventory`, cantidad y versión actuales; ADR-10); consumidor idempotente de los eventos; `GET /dashboard`
+- [x] `dashboard-service` (ADR-10): schema, rol y migración propios (con el _backfill_ del inventario desde `warehouse.inventory`, cantidad y versión actuales; ADR-10); consumidor idempotente de los eventos; `GET /dashboard` (desplegado el 15 de noviembre: 5 platos `DELIVERED` en ~6 s en `GET /dashboard`, inventario idéntico a `GET /inventory` en cantidad y versión, DLQ vacías)
 - [ ] KPIs, botón de pedido, kanban de órdenes, inventario
 - [ ] Historiales (compras y pedidos) con filtro, paginación y CSV; vista de recetas
 - [ ] Polling, estados vacíos, responsive
