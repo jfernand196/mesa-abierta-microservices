@@ -249,7 +249,7 @@ dashboard.orders (order_id uuid pk, batch_id uuid null, status text, recipe_id t
                   created_at timestamptz, updated_at timestamptz, delivered_at timestamptz null)
   -- la crea el primer evento que llegue y solo avanza; created_at converge al de order.created
 dashboard.inventory (ingredient text pk, quantity int, stock_version int, updated_at timestamptz)
-  -- siembra de 5 con stock_version = 0; aplica un stockAfter solo si su stockVersion es mayor
+  -- backfill desde warehouse.inventory en la migración (ADR-10); aplica un stockAfter solo si su stockVersion es mayor
 dashboard.purchases (id bigserial pk, order_id uuid, ingredient text, quantity int,
                      purchased_at timestamptz)  -- compras logradas (ingredients.purchased)
 dashboard.processed_messages (...)
@@ -469,7 +469,7 @@ Cada servicio separa **dominio** (reglas puras, testeables sin AWS) de **infraes
 **Nota ADR-10 (día 1).** `GET /dashboard` (nota del ADR-06) necesita datos de `orders`, `warehouse` y `market`. Leer los tres schemas desde una Lambda rompería la regla de que ningún servicio lee el schema de otro, y un agregador que llame a las tres APIs multiplicaría las invocaciones por consulta (1 + 3), justo lo que el ADR-06 quiere evitar. Por eso se crea `dashboard-service`: un servicio con **su propio schema** y su cola SQS, que consume los eventos existentes y mantiene una vista lista para leer (KPIs, órdenes activas, inventario, últimas compras y pedidos). `GET /dashboard` es una sola consulta a un solo schema.
 
 - **Consecuencias:** un consumidor más, idempotente con `processed_messages` como los demás; la vista es eventualmente consistente (cientos de milisegundos de atraso, imperceptibles con _polling_ cada 2 s). Para proyectar el inventario, los eventos de bodega llevan el stock resultante de cada ingrediente (contrato en §4.4).
-- **Stock inicial:** los 5 por ingrediente se cargan antes de que exista cualquier evento, así que la proyección no puede enterarse de ellos. Se siembran en **las dos** migraciones: `warehouse.inventory` y la tabla de inventario de `dashboard`, ambas con 5 por ingrediente y `stock_version = 0`. Como todo cambio real de bodega incrementa la versión, el primer evento de cada ingrediente (versión ≥ 1) reemplaza la siembra. Las dos migraciones llevan un comentario que indica que el 5 viene del enunciado y debe coincidir entre ambas.
+- **Stock inicial:** los 5 por ingrediente se cargan antes de que exista cualquier evento, así que la proyección no puede enterarse de ellos. `warehouse.inventory` se siembra en la migración de bodega (5 por ingrediente, versión 0, del enunciado). **Excepción de una sola vez:** `dashboard-service` se desplegó en el día 4, cuando bodega ya había procesado pedidos (10 platos el día 3), así que sembrar otra vez 5 con versión 0 habría dejado mal los ingredientes que ningún evento posterior tocara. La migración de `dashboard` hace un _backfill_ (`INSERT … SELECT ingredient, quantity, version FROM warehouse.inventory WHERE warehouse_id = 'main'`). Es válido porque la corre el rol administrador (`neondb_owner`) y solo una vez: `dashboard_service` sigue sin permisos sobre el schema `warehouse` y ninguna Lambda lee otro schema. Como todo cambio real de bodega incrementa la versión, los eventos posteriores (versión mayor) reemplazan lo copiado y los atrasados se descartan. Las órdenes y compras anteriores al despliegue no se copian: `orders` y `market` siguen siendo su fuente (`GET /orders`, `GET /purchases`).
 - **Endpoints por servicio:** se mantienen para consultas puntuales que no van por _polling_ (historiales con filtro, paginación y CSV).
 - **IA (ADR-07):** las tools de lectura del agente (`get_inventory`, `get_orders_summary`, `get_purchase_history`) pueden leer de esta misma proyección, a través de la API de `dashboard-service` y no de su schema, en lugar de llamar a tres servicios.
 
@@ -554,7 +554,7 @@ Cada servicio separa **dominio** (reglas puras, testeables sin AWS) de **infraes
 
 ### Día 4 — Dashboard
 
-- [ ] `dashboard-service` (ADR-10): schema, rol y migración propios (con la siembra de 5 por ingrediente y `stock_version = 0`, igual a la de bodega); consumidor idempotente de los eventos; `GET /dashboard`
+- [ ] `dashboard-service` (ADR-10): schema, rol y migración propios (con el _backfill_ del inventario desde `warehouse.inventory`, cantidad y versión actuales; ADR-10); consumidor idempotente de los eventos; `GET /dashboard`
 - [ ] KPIs, botón de pedido, kanban de órdenes, inventario
 - [ ] Historiales (compras y pedidos) con filtro, paginación y CSV; vista de recetas
 - [ ] Polling, estados vacíos, responsive

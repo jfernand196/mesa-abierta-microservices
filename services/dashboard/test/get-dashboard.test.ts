@@ -17,7 +17,7 @@ beforeEach(() => {
 const event = { requestContext: { requestId: "req-1" } } as unknown as APIGatewayProxyEventV2;
 
 describe("GET /dashboard", () => {
-  it("sin pedidos devuelve la siembra de 5 por ingrediente, versión 0, y todo en cero", async () => {
+  it("sin pedidos devuelve el backfill de bodega (5 por ingrediente, versión 0) y todo en cero", async () => {
     const handle = createGetDashboardHandler({ readSnapshot: () => readSnapshot(asPool(db)) });
 
     const res = await handle(event);

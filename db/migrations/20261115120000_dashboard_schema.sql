@@ -28,6 +28,7 @@ CREATE INDEX orders_created_at_idx ON dashboard.orders (created_at DESC);
 
 -- Inventario proyectado desde el stock de los eventos de bodega (§4.4). stock_version es el
 -- stockVersion del último evento aplicado: uno atrasado (versión menor o igual) no lo pisa.
+-- Se llena con el backfill de más abajo, no con una siembra fija.
 CREATE TABLE dashboard.inventory (
   ingredient    text PRIMARY KEY
                 CHECK (ingredient IN ('tomato', 'lemon', 'potato', 'rice', 'ketchup',
@@ -54,13 +55,19 @@ CREATE TABLE dashboard.processed_messages (
   processed_at timestamptz NOT NULL DEFAULT now()
 );
 
--- Stock inicial: 5 por ingrediente, del enunciado. Debe coincidir con la siembra de bodega
--- (20261114210000_warehouse_outbox_stock.sql, ADR-10). Versión 0: el primer evento de cada
--- ingrediente (versión ≥ 1) la reemplaza.
+-- Backfill del inventario (ADR-10, excepción de una sola vez). Esta proyección llega después de
+-- que bodega ya procesó pedidos: sembrar 5 con versión 0 dejaría mal los ingredientes que ningún
+-- evento posterior toque. Se copia el estado actual de bodega (cantidad y versión de
+-- warehouse.inventory, bodega 'main'). Si todavía no hubo pedidos, bodega está en su siembra
+-- (5 por ingrediente, versión 0, del enunciado) y el resultado es el mismo que sembrar.
+-- Solo puede hacerlo la migración, que corre con el rol administrador (neondb_owner): el rol
+-- dashboard_service sigue sin ningún permiso sobre el schema warehouse, y ninguna Lambda lee
+-- otro schema. Todo cambio real de bodega incrementa la versión, así que los eventos que lleguen
+-- después (versión mayor) reemplazan lo copiado y los atrasados se descartan.
 INSERT INTO dashboard.inventory (ingredient, quantity, stock_version)
-SELECT ingredient, 5, 0
-  FROM unnest(ARRAY['tomato', 'lemon', 'potato', 'rice', 'ketchup',
-                    'lettuce', 'onion', 'cheese', 'meat', 'chicken']) AS ingredient;
+SELECT ingredient, quantity, version
+  FROM warehouse.inventory
+ WHERE warehouse_id = 'main';
 
 -- Permisos: igual que los demás servicios, solo DML sobre su schema, sin CREATE ni DELETE.
 REVOKE ALL ON SCHEMA dashboard FROM PUBLIC;
