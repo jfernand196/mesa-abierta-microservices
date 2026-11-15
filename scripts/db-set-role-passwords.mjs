@@ -13,6 +13,7 @@ const ROLES = {
   kitchen_service: "KITCHEN_DB_PASSWORD",
   warehouse_service: "WAREHOUSE_DB_PASSWORD",
   market_service: "MARKET_DB_PASSWORD",
+  dashboard_service: "DASHBOARD_DB_PASSWORD",
 };
 const MIN_LENGTH = 24;
 
