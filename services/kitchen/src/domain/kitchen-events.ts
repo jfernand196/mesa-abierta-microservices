@@ -1,25 +1,5 @@
-import type { DomainEvent, EventPayloads, EventType } from "@alegra-free-lunch/shared";
+import { createEvent, type DomainEvent, type EventContext } from "@alegra-free-lunch/shared";
 import type { Recipe } from "./recipe";
-
-export interface EventContext {
-  newId: () => string;
-  now: Date;
-}
-
-function envelope<T extends EventType>(
-  type: T,
-  payload: EventPayloads[T] & { orderId: string },
-  { newId, now }: EventContext,
-): DomainEvent {
-  return {
-    eventId: newId(),
-    type,
-    version: 1,
-    occurredAt: now.toISOString(),
-    correlationId: payload.orderId,
-    payload,
-  } as DomainEvent;
-}
 
 /**
  * Al asignar receta (PLANNING §3.3): avisa a orders y le pide a bodega los ingredientes. El
@@ -31,8 +11,8 @@ export function recipeAssignedEvents(
   context: EventContext,
 ): DomainEvent[] {
   return [
-    envelope("order.recipe_assigned", { orderId, recipeId: recipe.id }, context),
-    envelope(
+    createEvent("order.recipe_assigned", { orderId, recipeId: recipe.id }, context),
+    createEvent(
       "ingredients.requested",
       { orderId, recipeId: recipe.id, ingredients: recipe.ingredients },
       context,
@@ -46,7 +26,7 @@ export function recipeAssignedEvents(
  */
 export function preparedAndDeliveredEvents(orderId: string, context: EventContext): DomainEvent[] {
   return [
-    envelope("order.preparing", { orderId }, context),
-    envelope("order.delivered", { orderId }, context),
+    createEvent("order.preparing", { orderId }, context),
+    createEvent("order.delivered", { orderId }, context),
   ];
 }
