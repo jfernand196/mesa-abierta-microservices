@@ -39,9 +39,14 @@ export function App() {
             <h1 className="text-lg font-semibold">Mesa Abierta</h1>
             <p className="text-sm text-gray-600">Jornada de almuerzo gratis, en vivo</p>
           </div>
-          {/* Reservado para el agente de IA (día 5): abrirá un panel lateral. */}
-          <Button variant="ghost" disabled title="Disponible pronto">
-            <Sparkles aria-hidden="true" /> Asistente
+          {/* Reservado para el agente de IA (día 5): abrirá un panel lateral. En celular, solo ícono. */}
+          <Button
+            variant="ghost"
+            disabled
+            title="Asistente: disponible pronto"
+            aria-label="Asistente"
+          >
+            <Sparkles aria-hidden="true" /> <span className="hidden sm:inline">Asistente</span>
           </Button>
           <Button variant="primary" onClick={startOrder} className="w-full sm:w-auto">
             <UtensilsCrossed aria-hidden="true" /> Pedir platos

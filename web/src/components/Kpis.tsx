@@ -6,7 +6,7 @@ const TILES = [
   { key: "inProgress", label: "En preparación", Icon: ChefHat },
   { key: "delivered", label: "Entregados", Icon: CircleCheckBig },
   { key: "purchasesToday", label: "Compras hoy", Icon: ShoppingBasket },
-  { key: "outOfStock", label: "Ingredientes agotados", Icon: PackageX },
+  { key: "outOfStock", label: "Agotados", Icon: PackageX },
 ] as const satisfies readonly { key: keyof DashboardKpis; label: string; Icon: unknown }[];
 
 /** KPIs con número grande; los íconos en gris, sin color (el color es solo para estados). */
