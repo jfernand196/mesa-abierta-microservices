@@ -134,7 +134,7 @@ flowchart LR
 }
 ```
 
-- `code`: constante estable para el código cliente (`VALIDATION_ERROR` → 400, `NOT_FOUND` → 404, `INTERNAL_ERROR` → 500).
+- `code`: constante estable para el código cliente (`VALIDATION_ERROR` → 400, `NOT_FOUND` → 404, `CONFLICT` → 409, `RATE_LIMITED` → 429, `INTERNAL_ERROR` → 500).
 - `message`: texto en español para mostrar a una persona.
 - `details`: opcional, contexto estructurado (p. ej. el campo inválido).
 - Un 500 nunca expone el error interno: el detalle va solo a los logs, con el `requestId`.

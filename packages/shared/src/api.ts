@@ -116,3 +116,57 @@ export interface OrdersSummary {
   /** Promedio entre la creación y la entrega de las entregadas; `null` si no hay. */
   avgDeliverySeconds: number | null;
 }
+
+/** Límites de `POST /ai/ask` (PLANNING §7.2, alcance acotado). */
+export const AI_LIMITS = {
+  /** Caracteres máximos de la pregunta. */
+  questionMaxLength: 500,
+  /** Turnos previos que se reenvían como contexto (pregunta y respuesta cuentan por separado). */
+  historyMaxTurns: 10,
+  /** Caracteres máximos de cada turno previo. */
+  historyTurnMaxLength: 2000,
+} as const;
+
+/** Un turno previo de la conversación, solo texto. */
+export interface AiTurn {
+  role: "user" | "assistant";
+  text: string;
+}
+
+/** `POST /ai/ask`. */
+export interface AskRequest {
+  /** UUID que genera el navegador por conversación: agrupa los logs de cada tool call. */
+  conversationId: string;
+  question: string;
+  history?: AiTurn[];
+}
+
+/** Tabla de una respuesta del asistente: la UI la pinta y la exporta a CSV. */
+export interface AnswerTable {
+  title: string;
+  columns: string[];
+  rows: string[][];
+}
+
+/** Borrador de pedido que creó `propose_order`; solo se pide al confirmarlo (ADR-07, ADR-15). */
+export interface OrderDraft {
+  id: string;
+  dishes: number;
+  /** Vence a los 15 minutos, ISO 8601 UTC. */
+  expiresAt: string;
+}
+
+/** Respuesta de `POST /ai/ask`: `{ text, table? }` más el borrador si el agente propuso un pedido. */
+export interface AskResponse {
+  conversationId: string;
+  text: string;
+  table: AnswerTable | null;
+  draft: OrderDraft | null;
+}
+
+/** `POST /ai/drafts/{id}/confirm` → 200. */
+export interface ConfirmDraftResponse {
+  draftId: string;
+  batchId: string;
+  quantity: number;
+}

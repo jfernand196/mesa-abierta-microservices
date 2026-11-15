@@ -1,0 +1,17 @@
+{
+  "name": "@alegra-free-lunch/ai",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "@types/aws-lambda": "^8.10.164"
+  },
+  "dependencies": {
+    "@alegra-free-lunch/shared": "^0.0.0",
+    "@anthropic-ai/sdk": "^1.8.0",
+    "@aws-sdk/client-dynamodb": "^3.1169.0",
+    "@aws-sdk/client-ssm": "^3.1169.0",
+    "@aws-sdk/lib-dynamodb": "^3.1169.0",
+    "@aws-sdk/util-dynamodb": "^3.996.9"
+  }
+}

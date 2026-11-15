@@ -15,8 +15,14 @@ export { createEvent, type EventContext } from "./event-factory";
 export { createLogger, logger, type LogFields, type Logger, type LogLevel } from "./logger";
 export type { ServiceName } from "./services";
 export {
+  AI_LIMITS,
   MAX_BATCH_QUANTITY,
   ORDER_STATUSES,
+  type AiTurn,
+  type AnswerTable,
+  type AskRequest,
+  type AskResponse,
+  type ConfirmDraftResponse,
   type CreateOrdersResponse,
   type DashboardKpis,
   type DashboardOrder,
@@ -24,6 +30,7 @@ export {
   type DashboardStock,
   type DashboardView,
   type Order,
+  type OrderDraft,
   type OrderStatus,
   type OrdersSummary,
   type Purchase,
