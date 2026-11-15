@@ -515,7 +515,7 @@ Cada servicio separa **dominio** (reglas puras, testeables sin AWS) de **infraes
 - [x] SNS topic
 - [ ] Colas con DLQ y filtros (la construcción `ServiceQueue` está lista; cada cola se crea con su consumidor)
 - [x] `orders-service`: `POST /orders` (202 + publicación en lote con outbox, ADR-11)
-- [ ] `orders-service`: `GET /orders`, proyección de estados
+- [x] `orders-service`: `GET /orders`, proyección de estados (cola con DLQ y consumidor que solo avanza: `order.recipe_assigned` → `WAITING_INGREDIENTS`, `ingredients.missing` → `BUYING`)
 - [x] `kitchen-service`: catálogo de recetas, asignación aleatoria, `GET /recipes`
 - [ ] Tests unitarios del dominio
 
