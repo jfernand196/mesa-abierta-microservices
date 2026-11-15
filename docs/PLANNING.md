@@ -579,6 +579,7 @@ Cada servicio separa **dominio** (reglas puras, testeables sin AWS) de **infraes
 - [ ] `README.md`: problema, demo, arquitectura, cómo correrlo, decisiones, uso de IA en el desarrollo
 - [ ] `docs/ARCHITECTURE.md`
 - [ ] Limpiar los datos de prueba en Neon (órdenes que quedaron en `PENDING` de los lotes del día 2, con sus asignaciones y outbox), con una migración o script revisado y mi confirmación
+  - Incluye las órdenes de prueba de los días 3 y 4 (también en `dashboard.orders` y `dashboard.purchases`, que no recibieron backfill: ADR-10). Debe dejar la bodega y la proyección del dashboard en el **mismo estado inicial, con las mismas versiones**: `warehouse.inventory` y `dashboard.inventory` en 5 por ingrediente con versión 0, `warehouse.movements` solo con los `INITIAL`, y los `processed_messages` y outbox de ambos servicios vacíos, para que los eventos nuevos (versión ≥ 1) apliquen de cero.
 - [ ] Revisión final con el enunciado (checklist de entregables)
 - [ ] Repo privado + `scouting@alegra.com` como colaborador
 - [ ] Entrega **por el formulario del correo**
