@@ -11,8 +11,17 @@ import type { Construct } from "constructs";
 
 const repoRoot = path.resolve(import.meta.dirname, "../..");
 
-/** API key de Anthropic (SecureString): la guarda el gerente del proyecto, nunca el repo. */
-export const ANTHROPIC_API_KEY_PARAMETER = "/alegra-free-lunch/ai/anthropic-api-key";
+/**
+ * Proveedor del modelo (ADR-16): Gemini en su plan gratuito para la demo; Claude queda como
+ * alternativa cambiando este valor. Cada API key es un SecureString en SSM, nunca en el repo.
+ */
+export const LLM = {
+  provider: "gemini",
+  keyEnv: "GEMINI_API_KEY_PARAM",
+  keyParameter: "/alegra-free-lunch/ai/gemini-api-key",
+  /** Flash primero y Flash-Lite de respaldo ante un 429 (verificados en el plan gratuito). */
+  models: "gemini-3-flash-preview,gemini-3.5-flash-lite",
+} as const;
 
 export interface AiStackProps extends StackProps {
   api: IHttpApi;
@@ -36,12 +45,8 @@ export class AiStack extends Stack {
       removalPolicy: RemovalPolicy.DESTROY,
     });
 
-    const environment = {
-      AI_TABLE_NAME: table.tableName,
-      ANTHROPIC_API_KEY_PARAM: ANTHROPIC_API_KEY_PARAMETER,
-      SERVICES_API_URL: api.apiEndpoint,
-    };
-    const fn = (fnId: string, handler: string) =>
+    const shared = { AI_TABLE_NAME: table.tableName, SERVICES_API_URL: api.apiEndpoint };
+    const fn = (fnId: string, handler: string, environment: Record<string, string>) =>
       new NodejsFunction(this, fnId, {
         entry: path.join(repoRoot, `services/ai/src/handlers/${handler}.ts`),
         projectRoot: repoRoot,
@@ -63,8 +68,14 @@ export class AiStack extends Stack {
         },
       });
 
-    const ask = fn("Ask", "ask");
-    const confirmDraft = fn("ConfirmDraft", "confirm-draft");
+    // Solo ask llama al modelo; confirm solo usa la tabla y POST /orders.
+    const ask = fn("Ask", "ask", {
+      ...shared,
+      LLM_PROVIDER: LLM.provider,
+      [LLM.keyEnv]: LLM.keyParameter,
+      GEMINI_MODELS: LLM.models,
+    });
+    const confirmDraft = fn("ConfirmDraft", "confirm-draft", shared);
 
     // Mínimo privilegio (ADR-15): solo las acciones que usa cada Lambda, solo sobre esta tabla.
     ask.addToRolePolicy(
@@ -76,6 +87,7 @@ export class AiStack extends Stack {
     confirmDraft.addToRolePolicy(
       new PolicyStatement({ actions: ["dynamodb:UpdateItem"], resources: [table.tableArn] }),
     );
+    // Solo la API key del proveedor activo.
     ask.addToRolePolicy(
       new PolicyStatement({
         actions: ["ssm:GetParameter"],
@@ -83,7 +95,7 @@ export class AiStack extends Stack {
           Stack.of(this).formatArn({
             service: "ssm",
             resource: "parameter",
-            resourceName: ANTHROPIC_API_KEY_PARAMETER.slice(1),
+            resourceName: LLM.keyParameter.slice(1),
           }),
         ],
       }),

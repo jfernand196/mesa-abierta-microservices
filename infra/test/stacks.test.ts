@@ -541,7 +541,6 @@ describe("AiStack: asistente con borradores en DynamoDB (ADR-15)", () => {
         Timeout: 29,
         Environment: {
           Variables: Match.objectLike({
-            ANTHROPIC_API_KEY_PARAM: "/alegra-free-lunch/ai/anthropic-api-key",
             SERVICES_API_URL: Match.anyValue(),
             DB_USER: Match.absent(),
           }),
@@ -551,7 +550,24 @@ describe("AiStack: asistente con borradores en DynamoDB (ADR-15)", () => {
     );
   });
 
-  it("solo escribe en su tabla y solo lee la API key de Anthropic", () => {
+  it("solo ask usa el modelo: Gemini por defecto con su lista de modelos (ADR-16)", () => {
+    ai.resourcePropertiesCountIs(
+      "AWS::Lambda::Function",
+      {
+        Environment: {
+          Variables: Match.objectLike({
+            LLM_PROVIDER: "gemini",
+            GEMINI_API_KEY_PARAM: "/alegra-free-lunch/ai/gemini-api-key",
+            GEMINI_MODELS: "gemini-3-flash-preview,gemini-3.5-flash-lite",
+            ANTHROPIC_API_KEY_PARAM: Match.absent(),
+          }),
+        },
+      },
+      1,
+    );
+  });
+
+  it("solo escribe en su tabla y solo lee la API key de Gemini", () => {
     expect([...new Set(actionsOf(statements(ai)))].sort()).toEqual([
       "dynamodb:PutItem",
       "dynamodb:UpdateItem",
@@ -560,7 +576,7 @@ describe("AiStack: asistente con borradores en DynamoDB (ADR-15)", () => {
     const ssm = statements(ai).filter((s) => actionsOf([s]).includes("ssm:GetParameter"));
     expect(ssm).toHaveLength(1);
     expect(JSON.stringify(ssm[0]?.Resource)).toContain(
-      ":parameter/alegra-free-lunch/ai/anthropic-api-key",
+      ":parameter/alegra-free-lunch/ai/gemini-api-key",
     );
   });
 
