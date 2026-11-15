@@ -27,7 +27,7 @@ El botón **✨ Asistente** abre un panel lateral. En el estado vacío muestra p
 sequenceDiagram
     participant G as Gerente (panel)
     participant AI as ai-service (Lambda)
-    participant C as API de Claude
+    participant C as Modelo (Gemini o Claude)
     participant S as APIs de los servicios
     participant D as DynamoDB (borradores)
 
@@ -48,7 +48,14 @@ sequenceDiagram
 
 ### Agente con tool use
 
-Bucle propio sobre la API de Claude (`claude-opus-5-5`, esfuerzo `low` para responder rápido en un chat). Cada paso envía el historial, el modelo pide una o varias tools, el backend las ejecuta en paralelo y devuelve todos los resultados en un solo mensaje. Cuando el modelo termina, su respuesta final sigue un esquema JSON (`output_config.format`): `{ text, table }`, con `table` nulo cuando no aporta. Si el modelo rechaza una solicitud, la API la reintenta con un modelo de respaldo (`fallbacks: "default"`).
+Bucle propio que no depende del proveedor: habla con la interfaz `LlmClient` (ADR-16). Cada paso envía el historial, el modelo pide una o varias tools, el backend las ejecuta en paralelo y devuelve todos los resultados en un solo mensaje. La respuesta final es un JSON `{ text, table }`, con `table` nulo cuando no aporta; el backend lo valida y, si no llega bien, muestra el texto sin tabla.
+
+| Proveedor (`LLM_PROVIDER`)            | Modelos                                                                     | Detalles                                                                                                                         |
+| ------------------------------------- | --------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `gemini` (por defecto, plan gratuito) | `GEMINI_MODELS`: `gemini-3-flash-preview`, respaldo `gemini-3.5-flash-lite` | Ante un 429 pasa al siguiente modelo y recuerda por un minuto que el primero está agotado. Solo el 429 cambia de modelo.         |
+| `claude`                              | `claude-opus-5-5`, esfuerzo `low`                                           | Salida estructurada (`output_config.format`) y respaldo del servidor si el modelo rechaza la solicitud (`fallbacks: "default"`). |
+
+**Privacidad:** en el plan gratuito de Gemini, Google usa el contenido para mejorar sus productos. Se acepta solo porque son datos de prueba sin datos personales; con datos reales se usaría un plan de pago.
 
 | Tool                   | Fuente (ADR-14)                         | Para qué                                                                  |
 | ---------------------- | --------------------------------------- | ------------------------------------------------------------------------- |
@@ -65,14 +72,15 @@ Las tools leen por las **APIs HTTP** de los servicios y nunca por el schema de o
 - **Entrada:** pregunta de 1 a 500 caracteres; historial de máximo 10 turnos de 2000 caracteres; `conversationId` UUID. Todo se valida antes de llamar al modelo.
 - **Pasos del agente:** máximo 6 llamadas al modelo por pregunta y 24 s en total, porque API Gateway corta a los 30 s. Si se agota, el asistente lo dice y sugiere una pregunta más concreta.
 - **Respuestas de las tools y del modelo:** se validan antes de usarse. Una tabla malformada se descarta y se muestra solo el texto.
-- **Throttling de `POST /ai/ask`:** contadores atómicos en DynamoDB por ventana de un minuto: 10 preguntas por IP y 60 en total (acota el gasto en la API de Claude), además del límite general del stage de API Gateway. Responde 429 con el formato de error común.
+- **Throttling de `POST /ai/ask`:** contadores atómicos en DynamoDB por ventana de un minuto: 10 preguntas por IP y 60 en total (protege la cuota del modelo), además del límite general del stage de API Gateway. Responde 429 con el formato de error común.
 - **Alcance:** el prompt de sistema limita al asistente a la operación del restaurante.
-- **Secretos:** la API key de Anthropic vive en SSM (`/alegra-free-lunch/ai/anthropic-api-key`, SecureString) y solo la Lambda de `ask` puede leerla.
+- **Modelo ocupado:** si todos los modelos responden 429 o se acaban los 24 s, el gerente ve "El asistente está ocupado, intenta en un minuto." (429).
+- **Secretos:** la API key del proveedor activo vive en SSM (`/alegra-free-lunch/ai/gemini-api-key`, SecureString) y solo la Lambda de `ask` puede leerla.
 - **IAM:** `ask` solo puede `PutItem`/`UpdateItem` sobre su tabla; `confirm` solo `UpdateItem`.
 
 ### Trazabilidad
 
-Cada tool call deja una línea JSON en CloudWatch con `tool`, `input`, `durationMs`, `ok` y `conversationId`; cada paso del agente registra el `stop_reason` y el uso de tokens. Con Logs Insights se reconstruye una conversación completa filtrando por `conversationId`.
+Cada tool call deja una línea JSON en CloudWatch con `tool`, `input`, `durationMs`, `ok` y `conversationId`; cada paso del agente registra el resultado, el modelo y el uso de tokens, y `agent answered` dice qué modelo respondió cada pregunta. Con Logs Insights se reconstruye una conversación completa filtrando por `conversationId`.
 
 ### Borradores (ADR-15)
 
