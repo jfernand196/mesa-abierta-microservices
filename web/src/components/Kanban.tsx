@@ -41,6 +41,52 @@ function Ticket({ order, recipe }: { order: DashboardOrder; recipe?: string }) {
   );
 }
 
+interface ColumnProps {
+  status: OrderStatus;
+  /** Total real del estado (ordersByStatus), no solo las tarjetas visibles. */
+  count: number;
+  orders: DashboardOrder[];
+  recipeNames: Map<string, string>;
+}
+
+function Column({ status, count, orders, recipeNames }: ColumnProps) {
+  const cards = orders.slice(0, CARDS_PER_COLUMN);
+  const more = count - cards.length;
+  return (
+    <section
+      className="min-w-0 snap-start rounded-xl bg-gray-100 p-3"
+      aria-label={`${STATUS_LABELS[status]}: ${count}`}
+    >
+      <header className="mb-3 flex items-baseline justify-between gap-2">
+        <h3 className="text-xs font-semibold tracking-wide text-gray-600 uppercase">
+          {STATUS_LABELS[status]}
+        </h3>
+        <span className="rounded-full bg-white px-2 text-sm font-semibold tabular-nums">
+          {formatNumber(count)}
+        </span>
+      </header>
+      {cards.length === 0 && <p className="py-2 text-xs text-gray-500">Sin órdenes</p>}
+      <ul className="grid gap-2">
+        {cards.map((order) => (
+          <Ticket
+            // La clave incluye el estado: al cambiar de columna la tarjeta entra animada.
+            key={`${order.orderId}-${order.status}`}
+            order={order}
+            {...(order.recipeId
+              ? { recipe: recipeNames.get(order.recipeId) ?? order.recipeId }
+              : {})}
+          />
+        ))}
+      </ul>
+      {more > 0 && (
+        <p className="mt-2 text-center text-xs font-medium text-gray-600">
+          +{formatNumber(more)} más
+        </p>
+      )}
+    </section>
+  );
+}
+
 /**
  * Órdenes por columna de estado; con el polling las tarjetas cambian de columna solas. El conteo
  * del encabezado es el total real (ordersByStatus), no solo las tarjetas visibles.
@@ -59,46 +105,26 @@ export function Kanban({ data, recipeNames, onStart }: KanbanProps) {
 
   const groups = groupByStatus(data);
   return (
-    <div className="grid snap-x snap-mandatory items-start auto-cols-[minmax(11rem,80%)] grid-flow-col gap-3 overflow-x-auto pb-1 sm:auto-cols-[minmax(11rem,45%)] xl:grid-flow-row xl:grid-cols-5 xl:overflow-visible">
-      {ORDER_STATUSES.map((status) => {
-        const count = data.ordersByStatus[status];
-        const cards = groups[status].slice(0, CARDS_PER_COLUMN);
-        const more = count - cards.length;
-        return (
-          <section
+    // En celular y tablet las columnas se deslizan: texto y degradado en el borde derecho lo avisan.
+    <div className="relative">
+      <p className="mb-2 text-xs text-gray-500 xl:hidden" aria-hidden="true">
+        Desliza para ver más columnas →
+      </p>
+      <div
+        className="pointer-events-none absolute top-6 right-0 bottom-0 z-10 w-8 bg-gradient-to-l from-white to-transparent xl:hidden"
+        aria-hidden="true"
+      />
+      <div className="grid snap-x snap-mandatory items-start auto-cols-[minmax(11rem,80%)] grid-flow-col gap-3 overflow-x-auto pb-1 sm:auto-cols-[minmax(11rem,45%)] xl:grid-flow-row xl:grid-cols-5 xl:overflow-visible">
+        {ORDER_STATUSES.map((status) => (
+          <Column
             key={status}
-            className="min-w-0 snap-start rounded-xl bg-gray-100 p-3"
-            aria-label={`${STATUS_LABELS[status]}: ${count}`}
-          >
-            <header className="mb-3 flex items-baseline justify-between gap-2">
-              <h3 className="text-xs font-semibold tracking-wide text-gray-600 uppercase">
-                {STATUS_LABELS[status]}
-              </h3>
-              <span className="rounded-full bg-white px-2 text-sm font-semibold tabular-nums">
-                {formatNumber(count)}
-              </span>
-            </header>
-            {cards.length === 0 && <p className="py-2 text-xs text-gray-500">Sin órdenes</p>}
-            <ul className="grid gap-2">
-              {cards.map((order) => (
-                <Ticket
-                  // La clave incluye el estado: al cambiar de columna la tarjeta entra animada.
-                  key={`${order.orderId}-${order.status}`}
-                  order={order}
-                  {...(order.recipeId
-                    ? { recipe: recipeNames.get(order.recipeId) ?? order.recipeId }
-                    : {})}
-                />
-              ))}
-            </ul>
-            {more > 0 && (
-              <p className="mt-2 text-center text-xs font-medium text-gray-600">
-                +{formatNumber(more)} más
-              </p>
-            )}
-          </section>
-        );
-      })}
+            status={status}
+            count={data.ordersByStatus[status]}
+            orders={groups[status]}
+            recipeNames={recipeNames}
+          />
+        ))}
+      </div>
     </div>
   );
 }
