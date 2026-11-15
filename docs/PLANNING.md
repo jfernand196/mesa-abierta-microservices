@@ -243,6 +243,16 @@ market.purchases (id bigserial pk, order_id uuid, ingredient text, requested int
   -- transacción corta, sin processOnce ni eventos (ADR-11, "Compras en la plaza")
 market.processed_messages (...)
 market.outbox (...)
+
+-- dashboard (proyección de lectura, ADR-10; no publica, sin outbox)
+dashboard.orders (order_id uuid pk, batch_id uuid null, status text, recipe_id text null,
+                  created_at timestamptz, updated_at timestamptz, delivered_at timestamptz null)
+  -- la crea el primer evento que llegue y solo avanza; created_at converge al de order.created
+dashboard.inventory (ingredient text pk, quantity int, stock_version int, updated_at timestamptz)
+  -- siembra de 5 con stock_version = 0; aplica un stockAfter solo si su stockVersion es mayor
+dashboard.purchases (id bigserial pk, order_id uuid, ingredient text, quantity int,
+                     purchased_at timestamptz)  -- compras logradas (ingredients.purchased)
+dashboard.processed_messages (...)
 ```
 
 `warehouse.movements` replica la idea de **"Ajustes de inventario" de Alegra**: no solo el stock actual, sino cada entrada y salida. Sirve de historial, auditoría y fuente de datos para la IA.
