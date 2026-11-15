@@ -50,13 +50,17 @@ function parseTable(raw: unknown): AnswerTable | null {
   return valid.length === 0 ? null : { title, columns, rows: valid.slice(0, MAX_TABLE_ROWS) };
 }
 
+const FENCE = /^```(?:json)?\s*([\s\S]*?)\s*```$/;
+const stripFence = (raw: string) => raw.trim().replace(FENCE, "$1");
+
 /**
  * Valida la respuesta del modelo (entrada externa). Si no es el JSON esperado, se muestra el texto
- * tal cual y sin tabla, en vez de fallar: el gerente igual recibe una respuesta.
+ * tal cual y sin tabla, en vez de fallar: el gerente igual recibe una respuesta. Tolera el bloque
+ * ```json que algunos modelos agregan aunque se les pida JSON puro.
  */
 export function parseAnswer(raw: string): Answer {
   try {
-    const parsed = JSON.parse(raw) as unknown;
+    const parsed = JSON.parse(stripFence(raw)) as unknown;
     if (typeof parsed === "object" && parsed !== null) {
       const { text, table } = parsed as Record<string, unknown>;
       if (typeof text === "string" && text.trim() !== "") {

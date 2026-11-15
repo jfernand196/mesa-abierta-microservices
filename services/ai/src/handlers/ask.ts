@@ -4,7 +4,8 @@ import type { APIGatewayProxyEventV2, APIGatewayProxyStructuredResultV2 } from "
 import { createAgent, type AgentResult } from "../domain/agent";
 import { parseAskRequest, type ValidAskRequest } from "../domain/ask-request";
 import { newDraft, toOrderDraft } from "../domain/draft";
-import { claudeMessages } from "../infra/claude";
+import { BUSY_MESSAGE, LlmBusyError } from "../domain/llm";
+import { createLlmClient } from "../infra/llm";
 import { createRateLimiter } from "../infra/rate-limiter";
 import { bodyOf, readAiRuntime } from "../infra/runtime";
 
@@ -34,6 +35,11 @@ export function createAskHandler(deps: AskDeps) {
       const body: AskResponse = { conversationId: request.conversationId, ...result };
       return jsonResponse(200, body);
     } catch (error) {
+      // Cuota del plan gratuito agotada en todos los modelos, o sin tiempo (ADR-16).
+      if (error instanceof LlmBusyError) {
+        logger.warn("ai busy", { requestId, conversationId: request.conversationId, error });
+        return errorResponse("RATE_LIMITED", BUSY_MESSAGE);
+      }
       logger.error("ai ask failed", { requestId, conversationId: request.conversationId, error });
       return errorResponse("INTERNAL_ERROR", "El asistente no está disponible. Intenta de nuevo.");
     }
@@ -41,14 +47,15 @@ export function createAskHandler(deps: AskDeps) {
 }
 
 const runtime = readAiRuntime();
-const createMessage = claudeMessages(runtime.apiKeyParameter);
+// Fuera del handler: el registro de modelos agotados (429) dura lo que dure la Lambda caliente.
+const llm = createLlmClient();
 
 export const handler = createAskHandler({
   now: () => new Date(),
   allow: createRateLimiter(runtime.tableName, runtime.doc),
   ask: (request) =>
     createAgent({
-      createMessage,
+      llm,
       logger,
       clock: Date.now,
       ports: {

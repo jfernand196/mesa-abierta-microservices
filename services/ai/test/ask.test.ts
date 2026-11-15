@@ -6,9 +6,10 @@ vi.mock("../src/infra/runtime", () => ({
   readAiRuntime: () => ({ drafts: {}, services: {} }),
   bodyOf: (e: APIGatewayProxyEventV2) => e.body,
 }));
-vi.mock("../src/infra/claude", () => ({ claudeMessages: () => vi.fn() }));
+vi.mock("../src/infra/llm", () => ({ createLlmClient: () => ({}) }));
 vi.mock("../src/infra/rate-limiter", () => ({ createRateLimiter: () => vi.fn() }));
 const { createAskHandler } = await import("../src/handlers/ask");
+const { BUSY_MESSAGE, LlmBusyError } = await import("../src/domain/llm");
 
 beforeEach(() => {
   vi.spyOn(process.stdout, "write").mockReturnValue(true);
@@ -58,5 +59,17 @@ describe("POST /ai/ask", () => {
     expect(long.statusCode).toBe(400);
     expect(throttled.statusCode).toBe(429);
     expect(ask).not.toHaveBeenCalled();
+  });
+
+  it("si el modelo está ocupado (429 del plan gratuito o sin tiempo) responde 429 con un mensaje claro", async () => {
+    const ask = vi.fn().mockRejectedValue(new LlmBusyError("cuota"));
+
+    const res = await handlerWith(
+      true,
+      ask,
+    )(eventWith({ conversationId: CONVERSATION_ID, question: "hola" }));
+
+    expect(res.statusCode).toBe(429);
+    expect(JSON.parse(res.body ?? "")).toMatchObject({ error: { message: BUSY_MESSAGE } });
   });
 });

@@ -4,7 +4,7 @@ import type { APIGatewayProxyEventV2 } from "aws-lambda";
 import { createDraftRepository } from "./draft-repository";
 import { createServicesApi } from "./services-api";
 
-function required(env: NodeJS.ProcessEnv, name: string): string {
+export function required(env: NodeJS.ProcessEnv, name: string): string {
   const value = env[name]?.trim();
   if (!value) throw new Error(`Falta la variable de entorno ${name}`);
   return value;
@@ -17,7 +17,6 @@ export function readAiRuntime(env: NodeJS.ProcessEnv = process.env) {
   return {
     tableName,
     doc,
-    apiKeyParameter: required(env, "ANTHROPIC_API_KEY_PARAM"),
     services: createServicesApi(required(env, "SERVICES_API_URL")),
     drafts: createDraftRepository(tableName, doc),
   };

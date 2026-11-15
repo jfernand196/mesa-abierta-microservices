@@ -1,0 +1,56 @@
+import { describe, expect, it, vi } from "vitest";
+import { LlmBusyError } from "../src/domain/llm";
+import { TOOL_SPECS } from "../src/domain/tools";
+import {
+  createGeminiClient,
+  createModelPool,
+  EXHAUSTED_FOR_MS,
+  GeminiApiError,
+} from "../src/infra/llm/gemini";
+
+const START = { system: "s", tools: TOOL_SPECS, history: [], userText: ["¿Qué hay?"] };
+const answer = (text: string) =>
+  new Response(
+    JSON.stringify({ candidates: [{ content: { parts: [{ text }] }, finishReason: "STOP" }] }),
+    { status: 200 },
+  );
+const quota = () => new Response(JSON.stringify({ error: { code: 429 } }), { status: 429 });
+
+const modelOf = (call: unknown[]) => String(call[0]).match(/models\/(.+):generateContent/)?.[1];
+
+function setup(responses: (() => Response)[]) {
+  let now = 0;
+  const fetchFn = vi.fn(() => Promise.resolve((responses.shift() ?? (() => answer("ok")))()));
+  const pool = createModelPool(["flash", "flash-lite"], () => now);
+  const client = createGeminiClient({
+    apiKey: () => Promise.resolve("k"),
+    pool,
+    fetchFn,
+  });
+  const ask = () => client.start(START).next({ timeoutMs: 24_000 });
+  return { ask, fetchFn, advance: (ms: number) => (now += ms) };
+}
+
+describe("cliente de Gemini con modelos de respaldo", () => {
+  it("con 429 pasa al siguiente modelo y recuerda por un minuto que el primero está agotado", async () => {
+    const { ask, fetchFn, advance } = setup([quota, () => answer("hola")]);
+
+    const first = await ask();
+    const second = await ask();
+    advance(EXHAUSTED_FOR_MS);
+    await ask();
+
+    expect(first).toMatchObject({ kind: "final", text: "hola", model: "flash-lite" });
+    expect(second).toMatchObject({ model: "flash-lite" });
+    expect(fetchFn.mock.calls.map(modelOf)).toEqual(["flash", "flash-lite", "flash-lite", "flash"]);
+  });
+
+  it("solo el 429 cambia de modelo: otro error se reporta, y sin modelos libres está ocupado", async () => {
+    const failing = setup([() => new Response("{}", { status: 500 })]);
+    await expect(failing.ask()).rejects.toThrow(GeminiApiError);
+    expect(failing.fetchFn).toHaveBeenCalledTimes(1);
+
+    const exhausted = setup([quota, quota]);
+    await expect(exhausted.ask()).rejects.toThrow(LlmBusyError);
+  });
+});
