@@ -157,10 +157,11 @@ describe("OrdersStack: cola", () => {
     });
   });
 
-  it("consume con reportBatchItemFailures y DLQ tras 3 recepciones", () => {
+  it("consume con reportBatchItemFailures, máximo 2 a la vez y DLQ tras 3 recepciones", () => {
     orders.hasResourceProperties("AWS::Lambda::EventSourceMapping", {
       BatchSize: 10,
       FunctionResponseTypes: ["ReportBatchItemFailures"],
+      ScalingConfig: { MaximumConcurrency: 2 },
     });
     orders.hasResourceProperties("AWS::SQS::Queue", {
       VisibilityTimeout: 60,
@@ -249,10 +250,11 @@ describe("KitchenStack: cola, ruta y barrido", () => {
     });
   });
 
-  it("consume con reportBatchItemFailures y DLQ tras 3 recepciones", () => {
+  it("consume con reportBatchItemFailures, máximo 2 a la vez y DLQ tras 3 recepciones", () => {
     kitchen.hasResourceProperties("AWS::Lambda::EventSourceMapping", {
       BatchSize: 10,
       FunctionResponseTypes: ["ReportBatchItemFailures"],
+      ScalingConfig: { MaximumConcurrency: 2 },
     });
     kitchen.hasResourceProperties("AWS::SQS::Queue", {
       VisibilityTimeout: 60,
@@ -345,10 +347,11 @@ describe("WarehouseStack: cola y ruta", () => {
     });
   });
 
-  it("consume con los valores por defecto: 10 mensajes, 10 s y DLQ tras 3 recepciones", () => {
+  it("consume con los valores por defecto: 10 mensajes, 10 s, máximo 2 a la vez y DLQ tras 3", () => {
     warehouse.hasResourceProperties("AWS::Lambda::EventSourceMapping", {
       BatchSize: 10,
       FunctionResponseTypes: ["ReportBatchItemFailures"],
+      ScalingConfig: { MaximumConcurrency: 2 },
     });
     warehouse.hasResourceProperties("AWS::SQS::Queue", {
       VisibilityTimeout: 60,
@@ -379,11 +382,11 @@ describe("MarketStack: compras en la plaza (ADR-11)", () => {
     market.resourcePropertiesCountIs("AWS::Lambda::Function", { Timeout: 10 }, 2);
   });
 
-  it("un mensaje por invocación, máximo 5 invocaciones a la vez (ADR-13)", () => {
+  it("un mensaje por invocación, máximo 2 invocaciones a la vez (ADR-13)", () => {
     market.hasResourceProperties("AWS::Lambda::EventSourceMapping", {
       BatchSize: 1,
       FunctionResponseTypes: ["ReportBatchItemFailures"],
-      ScalingConfig: { MaximumConcurrency: 5 },
+      ScalingConfig: { MaximumConcurrency: 2 },
     });
   });
 

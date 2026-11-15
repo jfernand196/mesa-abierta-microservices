@@ -28,9 +28,8 @@ export interface ServiceQueueProps {
    */
   batchSize?: number;
   /**
-   * Máximo de invocaciones simultáneas desde la cola (sin límite por defecto). Market usa 5
-   * para no saturar la plaza; reemplaza la concurrencia reservada, que la cuenta no permite
-   * (ADR-13).
+   * Máximo de invocaciones simultáneas desde la cola. Por defecto 2 en todas: con 4 consumidores
+   * suman 8 de las 10 ejecuciones de la cuenta y siempre quedan libres para la API (ADR-13).
    */
   maxConcurrency?: number;
 }
@@ -55,7 +54,7 @@ export class ServiceQueue extends Construct {
       consumer,
       maxReceiveCount = 3,
       batchSize = 10,
-      maxConcurrency,
+      maxConcurrency = 2,
     }: ServiceQueueProps,
   ) {
     super(scope, id);
@@ -83,7 +82,7 @@ export class ServiceQueue extends Construct {
       new SqsEventSource(this.queue, {
         batchSize,
         reportBatchItemFailures: true,
-        ...(maxConcurrency ? { maxConcurrency } : {}),
+        maxConcurrency,
       }),
     );
 
