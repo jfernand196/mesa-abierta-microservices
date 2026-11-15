@@ -33,8 +33,8 @@ export class MarketStack extends Stack {
     new OutboxSweep(this, "OutboxSweep", { service: "market", topic });
 
     // ADR-11, "Compras en la plaza": un mensaje por invocación y 20 recepciones porque reintentar
-    // por ceros es normal. Concurrencia: la de ServiceQueue (2); sube a 5 cuando AWS apruebe el
-    // aumento de cuota de la cuenta (ADR-13).
+    // por ceros es normal. Concurrencia 5 (≈ 8 compras/s) desde que AWS aprobó la cuota de 1000
+    // ejecuciones el 15 de noviembre (ADR-13).
     new ServiceQueue(this, "Events", {
       service: "market",
       topic,
@@ -42,6 +42,7 @@ export class MarketStack extends Stack {
       consumer: consumeEvents,
       batchSize: 1,
       maxReceiveCount: 20,
+      maxConcurrency: 5,
     });
 
     new HttpRoute(this, "ListPurchasesRoute", {

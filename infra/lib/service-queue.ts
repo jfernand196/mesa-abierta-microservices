@@ -28,8 +28,8 @@ export interface ServiceQueueProps {
    */
   batchSize?: number;
   /**
-   * Máximo de invocaciones simultáneas desde la cola. Por defecto 2 en todas: con 4 consumidores
-   * suman 8 de las 10 ejecuciones de la cuenta y siempre quedan libres para la API (ADR-13).
+   * Máximo de invocaciones simultáneas desde la cola. Por defecto 2: protege a Neon y a la plaza;
+   * market usa 5 desde el aumento de cuota de la cuenta a 1000 ejecuciones (ADR-13).
    */
   maxConcurrency?: number;
 }

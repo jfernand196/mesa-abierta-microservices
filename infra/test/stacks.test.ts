@@ -382,11 +382,11 @@ describe("MarketStack: compras en la plaza (ADR-11)", () => {
     market.resourcePropertiesCountIs("AWS::Lambda::Function", { Timeout: 10 }, 2);
   });
 
-  it("un mensaje por invocación, máximo 2 invocaciones a la vez (ADR-13)", () => {
+  it("un mensaje por invocación, máximo 5 invocaciones a la vez (ADR-13)", () => {
     market.hasResourceProperties("AWS::Lambda::EventSourceMapping", {
       BatchSize: 1,
       FunctionResponseTypes: ["ReportBatchItemFailures"],
-      ScalingConfig: { MaximumConcurrency: 2 },
+      ScalingConfig: { MaximumConcurrency: 5 },
     });
   });
 
