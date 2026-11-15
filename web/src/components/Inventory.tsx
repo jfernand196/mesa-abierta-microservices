@@ -1,28 +1,40 @@
 import type { DashboardStock } from "@alegra-free-lunch/shared/api";
 import { formatNumber, INGREDIENT_LABELS } from "../labels";
+import { stockLevel, type StockLevel } from "../lib/stock";
+import { cn } from "../lib/utils";
+import { StatusBadge } from "./StatusBadge";
 
 /** Escala mínima de las barras: el stock inicial del enunciado (5). */
 const MIN_SCALE = 5;
 
-/** Inventario en barras; verde con stock y rojo agotado, siempre con ícono y texto (no solo color). */
+const FILL: Record<StockLevel, string> = { ok: "bg-ok-600", low: "bg-low-700", out: "bg-out-600" };
+const LABEL: Record<StockLevel, string> = { ok: "Con stock", low: "Poco stock", out: "Agotado" };
+
+/** Inventario en barras: verde con stock, ámbar poco stock, rojo agotado (con ícono y texto). */
 export function Inventory({ inventory }: { inventory: DashboardStock[] }) {
   const scale = Math.max(MIN_SCALE, ...inventory.map((i) => i.quantity));
   return (
-    <ul className="inventory">
+    <ul className="grid gap-3">
       {inventory.map(({ ingredient, quantity }) => {
-        const out = quantity === 0;
+        const level = stockLevel(quantity);
         return (
-          <li key={ingredient}>
-            <span className="name">{INGREDIENT_LABELS[ingredient]}</span>
-            <span className="bar" aria-hidden="true">
+          <li
+            key={ingredient}
+            className="grid grid-cols-[6.5rem_minmax(0,1fr)_2rem_6.5rem] items-center gap-3 text-sm"
+          >
+            <span className="truncate">{INGREDIENT_LABELS[ingredient]}</span>
+            <span className="h-2 overflow-hidden rounded-full bg-gray-100" aria-hidden="true">
               <span
-                className={out ? "fill out" : "fill ok"}
+                className={cn(
+                  "block h-full rounded-full transition-[width] duration-500",
+                  FILL[level],
+                )}
                 style={{ width: `${(quantity / scale) * 100}%` }}
               />
             </span>
-            <span className="qty">{formatNumber(quantity)}</span>
-            <span className={out ? "badge out" : "badge ok"}>
-              <span aria-hidden="true">{out ? "✕" : "✓"}</span> {out ? "Agotado" : "Con stock"}
+            <span className="text-right font-semibold tabular-nums">{formatNumber(quantity)}</span>
+            <span>
+              <StatusBadge level={level}>{LABEL[level]}</StatusBadge>
             </span>
           </li>
         );

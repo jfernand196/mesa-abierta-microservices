@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { parseQuantity } from "../src/lib/api";
 import { toCsv } from "../src/lib/csv";
 import { startPolling, type PollerEnv } from "../src/lib/poller";
+import { stockLevel } from "../src/lib/stock";
 import { filterRows, paginate, type Column } from "../src/lib/table";
 
 interface Row {
@@ -98,5 +99,11 @@ describe("parseQuantity", () => {
     expect(parseQuantity(" 3 ")).toBe(3);
     expect(parseQuantity("500")).toBe(500);
     expect(["0", "501", "2.5", "-1", "", "abc"].map(parseQuantity)).toEqual(Array(6).fill(null));
+  });
+});
+
+describe("stockLevel", () => {
+  it("con stock desde 3, poco stock en 1 y 2, agotado en 0", () => {
+    expect([5, 3, 2, 1, 0].map(stockLevel)).toEqual(["ok", "ok", "low", "low", "out"]);
   });
 });

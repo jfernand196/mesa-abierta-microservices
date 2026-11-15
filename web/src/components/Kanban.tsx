@@ -7,8 +7,8 @@ import {
 import { formatNumber, formatTime, shortId, STATUS_LABELS } from "../labels";
 import { EmptyState } from "./EmptyState";
 
-/** Tarjetas visibles por columna; el total de la columna siempre se muestra completo. */
-const CARDS_PER_COLUMN = 8;
+/** Tarjetas visibles por columna: con cientos de pedidos el resto se resume en "+N más". */
+const CARDS_PER_COLUMN = 6;
 
 interface KanbanProps {
   data: DashboardView;
@@ -27,13 +27,30 @@ function groupByStatus(data: DashboardView): Record<OrderStatus, DashboardOrder[
   return groups;
 }
 
-/** Órdenes por estado; con el polling las tarjetas cambian de columna solas (PLANNING §6). */
+function Ticket({ order, recipe }: { order: DashboardOrder; recipe?: string }) {
+  return (
+    <li
+      className="grid animate-enter gap-0.5 rounded-lg border border-gray-200 bg-white p-3 text-sm"
+      title={order.orderId}
+    >
+      <strong className="truncate font-medium">{recipe ?? "Sin receta aún"}</strong>
+      <span className="text-xs text-gray-500">
+        {shortId(order.orderId)} · {formatTime(order.deliveredAt ?? order.updatedAt)}
+      </span>
+    </li>
+  );
+}
+
+/**
+ * Órdenes por columna de estado; con el polling las tarjetas cambian de columna solas. El conteo
+ * del encabezado es el total real (ordersByStatus), no solo las tarjetas visibles.
+ */
 export function Kanban({ data, recipeNames, onStart }: KanbanProps) {
   const total = ORDER_STATUSES.reduce((sum, s) => sum + data.ordersByStatus[s], 0);
   if (total === 0) {
     return (
       <EmptyState
-        message="Aún no hay pedidos. Pide tu primer lote y míralo avanzar aquí."
+        message="Aún no hay pedidos. ¡Pide tu primer lote y míralo avanzar aquí!"
         actionLabel="Pedir platos"
         onAction={onStart}
       />
@@ -42,35 +59,42 @@ export function Kanban({ data, recipeNames, onStart }: KanbanProps) {
 
   const groups = groupByStatus(data);
   return (
-    <div className="kanban">
+    <div className="grid snap-x snap-mandatory auto-cols-[minmax(11rem,80%)] grid-flow-col gap-3 overflow-x-auto pb-1 sm:auto-cols-[minmax(11rem,45%)] xl:grid-flow-row xl:grid-cols-5 xl:overflow-visible">
       {ORDER_STATUSES.map((status) => {
-        const cards = groups[status];
-        const hidden = data.ordersByStatus[status] - Math.min(cards.length, CARDS_PER_COLUMN);
+        const count = data.ordersByStatus[status];
+        const cards = groups[status].slice(0, CARDS_PER_COLUMN);
+        const more = count - cards.length;
         return (
-          <section key={status} className="column" aria-label={STATUS_LABELS[status]}>
-            <header>
-              <h3>{STATUS_LABELS[status]}</h3>
-              <span className="count">{formatNumber(data.ordersByStatus[status])}</span>
+          <section
+            key={status}
+            className="min-w-0 snap-start rounded-xl bg-gray-100 p-3"
+            aria-label={`${STATUS_LABELS[status]}: ${count}`}
+          >
+            <header className="mb-3 flex items-baseline justify-between gap-2">
+              <h3 className="text-xs font-semibold tracking-wide text-gray-600 uppercase">
+                {STATUS_LABELS[status]}
+              </h3>
+              <span className="rounded-full bg-white px-2 text-sm font-semibold tabular-nums">
+                {formatNumber(count)}
+              </span>
             </header>
-            <ul>
-              {cards.slice(0, CARDS_PER_COLUMN).map((order) => (
-                <li
+            <ul className="grid gap-2">
+              {cards.map((order) => (
+                <Ticket
+                  // La clave incluye el estado: al cambiar de columna la tarjeta entra animada.
                   key={`${order.orderId}-${order.status}`}
-                  className="ticket"
-                  title={order.orderId}
-                >
-                  <strong>
-                    {order.recipeId
-                      ? (recipeNames.get(order.recipeId) ?? order.recipeId)
-                      : "Sin receta aún"}
-                  </strong>
-                  <span>
-                    {shortId(order.orderId)} · {formatTime(order.deliveredAt ?? order.updatedAt)}
-                  </span>
-                </li>
+                  order={order}
+                  {...(order.recipeId
+                    ? { recipe: recipeNames.get(order.recipeId) ?? order.recipeId }
+                    : {})}
+                />
               ))}
             </ul>
-            {hidden > 0 && <p className="more">y {formatNumber(hidden)} más</p>}
+            {more > 0 && (
+              <p className="mt-2 text-center text-xs font-medium text-gray-600">
+                +{formatNumber(more)} más
+              </p>
+            )}
           </section>
         );
       })}

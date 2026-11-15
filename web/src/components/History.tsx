@@ -1,10 +1,12 @@
 import type { Order, Purchase, Recipe } from "@alegra-free-lunch/shared/api";
-import { useState } from "react";
 import { useResource, type Resource } from "../hooks";
 import { api } from "../lib/api";
 import { formatDateTime, INGREDIENT_LABELS, shortId, STATUS_LABELS } from "../labels";
 import { DataTable, type TableColumn } from "./DataTable";
 import { EmptyState } from "./EmptyState";
+import { StatusBadge } from "./StatusBadge";
+import { Card } from "./Card";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "./ui/tabs";
 
 const NOTE = "últimos 100";
 
@@ -20,9 +22,9 @@ const purchaseColumns: TableColumn<Purchase>[] = [
     value: (p) => (p.quantitySold > 0 ? "Exitosa" : "Sin venta"),
     render: (p) =>
       p.quantitySold > 0 ? (
-        <span className="badge ok">✓ Exitosa</span>
+        <StatusBadge level="ok">Exitosa</StatusBadge>
       ) : (
-        <span className="badge out">✕ Sin venta</span>
+        <StatusBadge level="out">Sin venta</StatusBadge>
       ),
   },
   { key: "orderId", header: "Orden", value: (p) => p.orderId, render: (p) => shortId(p.orderId) },
@@ -62,7 +64,7 @@ function PurchasesTab({ onStart }: { onStart: () => void }) {
       note={NOTE}
       empty={
         <EmptyState
-          message="Aún no hay compras: la plaza compra cuando a la bodega le falta un ingrediente."
+          message="Aún no hay compras. La plaza de mercado compra cuando a la bodega le falta un ingrediente."
           actionLabel="Pedir platos"
           onAction={onStart}
         />
@@ -87,7 +89,7 @@ function OrdersTab({
       note={NOTE}
       empty={
         <EmptyState
-          message="Aún no hay pedidos. Pide tu primer lote."
+          message="Aún no hay pedidos. ¡Pide tu primer lote!"
           actionLabel="Pedir platos"
           onAction={onStart}
         />
@@ -96,42 +98,32 @@ function OrdersTab({
   );
 }
 
-const TABS = [
-  { id: "purchases", label: "Compras" },
-  { id: "orders", label: "Pedidos" },
-  { id: "recipes", label: "Recetas" },
-] as const;
-type TabId = (typeof TABS)[number]["id"];
-
 interface HistoryProps {
   recipes: Resource<Recipe[]>;
   recipeNames: Map<string, string>;
   onStart: () => void;
 }
 
-/** Historiales por pestaña; cada uno consulta su servicio solo al abrirse (ADR-10). */
+/**
+ * Historiales en pestañas (shadcn Tabs). Radix solo monta la pestaña activa, así que cada
+ * historial consulta su servicio al abrirse (ADR-10), no en el polling.
+ */
 export function History({ recipes, recipeNames, onStart }: HistoryProps) {
-  const [tab, setTab] = useState<TabId>("purchases");
   return (
-    <section className="card history">
-      <div className="tabs" role="tablist" aria-label="Historiales">
-        {TABS.map(({ id, label }) => (
-          <button
-            key={id}
-            type="button"
-            role="tab"
-            aria-selected={tab === id}
-            className={tab === id ? "tab active" : "tab"}
-            onClick={() => setTab(id)}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-      <div role="tabpanel">
-        {tab === "purchases" && <PurchasesTab onStart={onStart} />}
-        {tab === "orders" && <OrdersTab recipeNames={recipeNames} onStart={onStart} />}
-        {tab === "recipes" && (
+    <Card>
+      <Tabs defaultValue="purchases">
+        <TabsList aria-label="Historiales">
+          <TabsTrigger value="purchases">Compras</TabsTrigger>
+          <TabsTrigger value="orders">Pedidos</TabsTrigger>
+          <TabsTrigger value="recipes">Recetas</TabsTrigger>
+        </TabsList>
+        <TabsContent value="purchases">
+          <PurchasesTab onStart={onStart} />
+        </TabsContent>
+        <TabsContent value="orders">
+          <OrdersTab recipeNames={recipeNames} onStart={onStart} />
+        </TabsContent>
+        <TabsContent value="recipes">
           <DataTable
             resource={recipes}
             columns={recipeColumns}
@@ -139,8 +131,8 @@ export function History({ recipes, recipeNames, onStart }: HistoryProps) {
             filename="recetas.csv"
             empty={<EmptyState message="El catálogo de recetas está vacío." />}
           />
-        )}
-      </div>
-    </section>
+        </TabsContent>
+      </Tabs>
+    </Card>
   );
 }

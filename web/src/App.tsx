@@ -1,11 +1,18 @@
-import { useMemo, useRef } from "react";
+import { Sparkles, UtensilsCrossed, WifiOff } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { toast } from "sonner";
+import { Card } from "./components/Card";
 import { History } from "./components/History";
 import { Inventory } from "./components/Inventory";
 import { Kanban } from "./components/Kanban";
 import { Kpis } from "./components/Kpis";
-import { OrderForm } from "./components/OrderForm";
+import { OrderDialog } from "./components/OrderDialog";
+import { Button } from "./components/ui/button";
+import { Toaster } from "./components/ui/sonner";
 import { useDashboard, useResource } from "./hooks";
 import { api } from "./lib/api";
+
+const Loading = () => <p className="py-10 text-center text-sm text-gray-500">Cargando…</p>;
 
 export function App() {
   const { data, error, refresh } = useDashboard();
@@ -14,44 +21,53 @@ export function App() {
     () => new Map((recipes.data ?? []).map((r) => [r.id, r.name])),
     [recipes.data],
   );
-  const quantityRef = useRef<HTMLInputElement>(null);
-  const startOrder = () => {
-    quantityRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
-    quantityRef.current?.focus();
-  };
+  const [ordering, setOrdering] = useState(false);
+  const startOrder = () => setOrdering(true);
+
+  // Un aviso por caída de conexión, no uno cada 2 s: sonner reemplaza el toast con el mismo id.
+  useEffect(() => {
+    if (error) toast.error(error, { id: "dashboard", icon: <WifiOff className="size-4" /> });
+    else toast.dismiss("dashboard");
+  }, [error]);
 
   return (
-    <main className="layout">
-      <header className="top">
-        <h1>Almuerzo gratis</h1>
-        <p>Pedidos, cocina, bodega y compras en vivo.</p>
+    <>
+      <header className="border-b border-gray-200 bg-white">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-3 px-4 py-4 sm:px-6">
+          <UtensilsCrossed className="size-6 text-brand-700" aria-hidden="true" />
+          <div className="mr-auto">
+            <h1 className="text-lg font-semibold">Mesa Abierta</h1>
+            <p className="text-sm text-gray-600">Jornada de almuerzo gratis, en vivo</p>
+          </div>
+          {/* Reservado para el agente de IA (día 5): abrirá un panel lateral. */}
+          <Button variant="ghost" disabled title="Disponible pronto">
+            <Sparkles aria-hidden="true" /> Asistente
+          </Button>
+          <Button variant="primary" onClick={startOrder} className="w-full sm:w-auto">
+            <UtensilsCrossed aria-hidden="true" /> Pedir platos
+          </Button>
+        </div>
       </header>
 
-      {error && (
-        <p className="banner" role="alert">
-          {error}
-        </p>
-      )}
+      <main className="mx-auto grid max-w-7xl gap-4 px-4 py-6 sm:gap-6 sm:px-6">
+        <Kpis {...(data ? { kpis: data.kpis } : {})} />
+        <div className="grid gap-4 sm:gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(0,5fr)]">
+          <Card title="Inventario">
+            {data ? <Inventory inventory={data.inventory} /> : <Loading />}
+          </Card>
+          <Card title="Órdenes en vivo">
+            {data ? (
+              <Kanban data={data} recipeNames={recipeNames} onStart={startOrder} />
+            ) : (
+              <Loading />
+            )}
+          </Card>
+        </div>
+        <History recipes={recipes} recipeNames={recipeNames} onStart={startOrder} />
+      </main>
 
-      <Kpis kpis={data?.kpis} />
-      <OrderForm inputRef={quantityRef} onOrdered={refresh} />
-
-      <div className="split">
-        <section className="card">
-          <h2>Inventario</h2>
-          {data ? <Inventory inventory={data.inventory} /> : <p className="muted">Cargando…</p>}
-        </section>
-        <section className="card">
-          <h2>Órdenes en vivo</h2>
-          {data ? (
-            <Kanban data={data} recipeNames={recipeNames} onStart={startOrder} />
-          ) : (
-            <p className="muted">Cargando…</p>
-          )}
-        </section>
-      </div>
-
-      <History recipes={recipes} recipeNames={recipeNames} onStart={startOrder} />
-    </main>
+      <OrderDialog open={ordering} onOpenChange={setOrdering} onOrdered={refresh} />
+      <Toaster />
+    </>
   );
 }

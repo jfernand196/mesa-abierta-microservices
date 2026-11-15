@@ -1,8 +1,11 @@
+import { ChevronLeft, ChevronRight, Download, RefreshCw, Search } from "lucide-react";
 import { useState, type ReactNode } from "react";
+import type { Resource } from "../hooks";
 import { downloadCsv, toCsv } from "../lib/csv";
 import { filterRows, paginate, type Column, type Page } from "../lib/table";
-import type { Resource } from "../hooks";
 import { EmptyState } from "./EmptyState";
+import { Button } from "./ui/button";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "./ui/table";
 
 export interface TableColumn<T> extends Column<T> {
   /** Celda para la pantalla; sin ella se muestra `value`. */
@@ -26,63 +29,86 @@ interface PagerProps {
 
 function Pager({ page, note, onPage }: PagerProps) {
   return (
-    <div className="pager">
-      <span>
+    <div className="flex flex-wrap items-center gap-2 text-sm text-gray-600">
+      <span className="mr-auto">
         {page.total} {page.total === 1 ? "fila" : "filas"}
         {note ? ` · ${note}` : ""}
       </span>
-      <button
-        type="button"
-        className="button secondary"
-        disabled={page.page <= 1}
-        onClick={() => onPage(page.page - 1)}
-      >
-        Anterior
-      </button>
-      <span>
+      <Button variant="ghost" disabled={page.page <= 1} onClick={() => onPage(page.page - 1)}>
+        <ChevronLeft aria-hidden="true" /> Anterior
+      </Button>
+      <span className="tabular-nums">
         {page.page} de {page.pageCount}
       </span>
-      <button
-        type="button"
-        className="button secondary"
+      <Button
+        variant="ghost"
         disabled={page.page >= page.pageCount}
         onClick={() => onPage(page.page + 1)}
       >
-        Siguiente
-      </button>
+        Siguiente <ChevronRight aria-hidden="true" />
+      </Button>
     </div>
   );
 }
 
-interface TableProps<T> {
-  rows: T[];
-  columns: TableColumn<T>[];
-  rowKey: (row: T) => string | number;
+type RowsProps<T> = Pick<DataTableProps<T>, "columns" | "rowKey"> & { rows: T[] };
+
+function Rows<T>({ rows, columns, rowKey }: RowsProps<T>) {
+  return (
+    <Table>
+      <TableHeader>
+        <TableRow className="hover:bg-transparent">
+          {columns.map((c) => (
+            <TableHead key={c.key} scope="col">
+              {c.header}
+            </TableHead>
+          ))}
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {rows.map((row) => (
+          <TableRow key={rowKey(row)}>
+            {columns.map((c) => (
+              <TableCell key={c.key}>{c.render ? c.render(row) : c.value(row)}</TableCell>
+            ))}
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
+  );
 }
 
-function Table<T>({ rows, columns, rowKey }: TableProps<T>) {
+interface ToolbarProps {
+  query: string;
+  onQuery: (query: string) => void;
+  loading: boolean;
+  onReload: () => void;
+  onExport?: () => void;
+}
+
+function Toolbar({ query, onQuery, loading, onReload, onExport }: ToolbarProps) {
   return (
-    <div className="table-scroll">
-      <table>
-        <thead>
-          <tr>
-            {columns.map((c) => (
-              <th key={c.key} scope="col">
-                {c.header}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => (
-            <tr key={rowKey(row)}>
-              {columns.map((c) => (
-                <td key={c.key}>{c.render ? c.render(row) : c.value(row)}</td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
+    <div className="flex flex-wrap gap-2">
+      <label className="relative min-w-48 flex-1">
+        <span className="sr-only">Filtrar</span>
+        <Search
+          className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-gray-500"
+          aria-hidden="true"
+        />
+        <input
+          type="search"
+          placeholder="Filtrar…"
+          value={query}
+          onChange={(e) => onQuery(e.target.value)}
+          className="min-h-11 w-full rounded-lg border border-gray-300 pr-3 pl-9 text-sm"
+        />
+      </label>
+      <Button onClick={onReload} disabled={loading}>
+        <RefreshCw aria-hidden="true" className={loading ? "animate-spin" : ""} /> Actualizar
+      </Button>
+      <Button disabled={!onExport} onClick={onExport}>
+        <Download aria-hidden="true" /> Exportar CSV
+      </Button>
     </div>
   );
 }
@@ -102,50 +128,48 @@ export function DataTable<T>({
   const filtered = filterRows(rows, columns, query);
   const current = paginate(filtered, page);
 
+  let body: ReactNode;
+  if (rows.length === 0) {
+    body = resource.loading ? (
+      <p className="py-10 text-center text-sm text-gray-500">Cargando…</p>
+    ) : (
+      empty
+    );
+  } else if (filtered.length === 0) {
+    body = (
+      <EmptyState
+        message={`Ningún resultado para “${query}”.`}
+        actionLabel="Limpiar filtro"
+        onAction={() => setQuery("")}
+      />
+    );
+  } else {
+    body = (
+      <>
+        <Rows rows={current.rows} columns={columns} rowKey={rowKey} />
+        <Pager page={current} {...(note ? { note } : {})} onPage={setPage} />
+      </>
+    );
+  }
+
   return (
-    <div className="table-block">
-      <div className="toolbar">
-        <input
-          type="search"
-          placeholder="Filtrar…"
-          aria-label="Filtrar"
-          value={query}
-          onChange={(e) => {
-            setQuery(e.target.value);
-            setPage(1);
-          }}
-        />
-        <button type="button" className="button secondary" onClick={resource.reload}>
-          {resource.loading ? "Cargando…" : "Actualizar"}
-        </button>
-        <button
-          type="button"
-          className="button secondary"
-          disabled={filtered.length === 0}
-          onClick={() => downloadCsv(filename, toCsv(filtered, columns))}
-        >
-          Exportar CSV
-        </button>
-      </div>
-      {resource.error && <p className="banner">{resource.error}</p>}
-      {rows.length === 0 ? (
-        resource.loading ? (
-          <p className="muted">Cargando…</p>
-        ) : (
-          empty
-        )
-      ) : filtered.length === 0 ? (
-        <EmptyState
-          message={`Ningún resultado para “${query}”.`}
-          actionLabel="Limpiar filtro"
-          onAction={() => setQuery("")}
-        />
-      ) : (
-        <>
-          <Table rows={current.rows} columns={columns} rowKey={rowKey} />
-          <Pager page={current} note={note} onPage={setPage} />
-        </>
+    <div className="grid gap-4">
+      <Toolbar
+        query={query}
+        onQuery={(q) => {
+          setQuery(q);
+          setPage(1);
+        }}
+        loading={resource.loading}
+        onReload={resource.reload}
+        {...(filtered.length > 0
+          ? { onExport: () => downloadCsv(filename, toCsv(filtered, columns)) }
+          : {})}
+      />
+      {resource.error && (
+        <p className="rounded-lg bg-out-50 px-3 py-2 text-sm text-out-700">{resource.error}</p>
       )}
+      {body}
     </div>
   );
 }
