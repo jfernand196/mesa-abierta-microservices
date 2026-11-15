@@ -14,7 +14,7 @@ const LABEL: Record<StockLevel, string> = { ok: "Con stock", low: "Poco stock", 
 export function Inventory({ inventory }: { inventory: DashboardStock[] }) {
   const scale = Math.max(MIN_SCALE, ...inventory.map((i) => i.quantity));
   return (
-    <ul className="grid gap-3">
+    <ul className="grid gap-x-10 gap-y-3 lg:grid-cols-2">
       {inventory.map(({ ingredient, quantity }) => {
         const level = stockLevel(quantity);
         return (

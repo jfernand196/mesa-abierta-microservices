@@ -51,18 +51,17 @@ export function App() {
 
       <main className="mx-auto grid max-w-7xl gap-4 px-4 py-6 sm:gap-6 sm:px-6">
         <Kpis {...(data ? { kpis: data.kpis } : {})} />
-        <div className="grid gap-4 sm:gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(0,5fr)]">
-          <Card title="Inventario">
-            {data ? <Inventory inventory={data.inventory} /> : <Loading />}
-          </Card>
-          <Card title="Órdenes en vivo">
-            {data ? (
-              <Kanban data={data} recipeNames={recipeNames} onStart={startOrder} />
-            ) : (
-              <Loading />
-            )}
-          </Card>
-        </div>
+        {/* Kanban a todo el ancho: 5 columnas necesitan espacio para leer el nombre de la receta. */}
+        <Card title="Órdenes en vivo">
+          {data ? (
+            <Kanban data={data} recipeNames={recipeNames} onStart={startOrder} />
+          ) : (
+            <Loading />
+          )}
+        </Card>
+        <Card title="Inventario">
+          {data ? <Inventory inventory={data.inventory} /> : <Loading />}
+        </Card>
         <History recipes={recipes} recipeNames={recipeNames} onStart={startOrder} />
       </main>
 

@@ -10,7 +10,10 @@ export function Tabs({ className, ...props }: ComponentProps<typeof TabsPrimitiv
 export function TabsList({ className, ...props }: ComponentProps<typeof TabsPrimitive.List>) {
   return (
     <TabsPrimitive.List
-      className={cn("flex gap-1 overflow-x-auto border-b border-gray-200", className)}
+      className={cn(
+        "flex gap-1 overflow-x-auto overflow-y-hidden border-b border-gray-200",
+        className,
+      )}
       {...props}
     />
   );
