@@ -27,6 +27,12 @@ export interface ServiceQueueProps {
    * caber en el timeout. Por defecto 10 (trabajo solo de DB); market usa 1.
    */
   batchSize?: number;
+  /**
+   * Máximo de invocaciones simultáneas desde la cola (sin límite por defecto). Market usa 5
+   * para no saturar la plaza; reemplaza la concurrencia reservada, que la cuenta no permite
+   * (ADR-13).
+   */
+  maxConcurrency?: number;
 }
 
 /**
@@ -42,7 +48,15 @@ export class ServiceQueue extends Construct {
   constructor(
     scope: Construct,
     id: string,
-    { service, topic, events, consumer, maxReceiveCount = 3, batchSize = 10 }: ServiceQueueProps,
+    {
+      service,
+      topic,
+      events,
+      consumer,
+      maxReceiveCount = 3,
+      batchSize = 10,
+      maxConcurrency,
+    }: ServiceQueueProps,
   ) {
     super(scope, id);
 
@@ -66,7 +80,11 @@ export class ServiceQueue extends Construct {
     );
 
     consumer.addEventSource(
-      new SqsEventSource(this.queue, { batchSize, reportBatchItemFailures: true }),
+      new SqsEventSource(this.queue, {
+        batchSize,
+        reportBatchItemFailures: true,
+        ...(maxConcurrency ? { maxConcurrency } : {}),
+      }),
     );
 
     new Alarm(this, "DlqAlarm", {

@@ -4,12 +4,16 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { ApiStack } from "../lib/api-stack";
 import { EventBusStack } from "../lib/event-bus-stack";
 import { KitchenStack } from "../lib/kitchen-stack";
+import { MarketStack } from "../lib/market-stack";
 import { OrdersStack } from "../lib/orders-stack";
 import { OUTBOX_SWEEP_CRON } from "../lib/outbox-sweep";
+import { WarehouseStack } from "../lib/warehouse-stack";
 
 let api: Template;
 let orders: Template;
 let kitchen: Template;
+let warehouse: Template;
+let market: Template;
 
 beforeAll(() => {
   const app = new App();
@@ -26,11 +30,17 @@ beforeAll(() => {
     api: apiStack.api,
     topic: busStack.topic,
   });
+  // Todos los stacks antes del primer fromStack: después de sintetizar no se puede agregar más.
+  const props = { env, api: apiStack.api, topic: busStack.topic };
+  const warehouseStack = new WarehouseStack(app, "Warehouse", props);
+  const marketStack = new MarketStack(app, "Market", props);
   api = Template.fromStack(apiStack);
   orders = Template.fromStack(ordersStack);
   kitchen = Template.fromStack(kitchenStack);
+  warehouse = Template.fromStack(warehouseStack);
+  market = Template.fromStack(marketStack);
   // Empaqueta con esbuild cada Lambda de los stacks: con la suite en paralelo pasa de 60 s.
-}, 180_000);
+}, 300_000);
 
 interface Statement {
   Action: string | string[];
@@ -255,5 +265,136 @@ describe("KitchenStack: cola, ruta y barrido", () => {
     kitchen.hasResourceProperties("AWS::Scheduler::Schedule", {
       ScheduleExpression: OUTBOX_SWEEP_CRON,
     });
+  });
+});
+
+/** Permisos comunes de un servicio que publica, consume su cola y tiene barrido programado. */
+const CONSUMER_ACTIONS = [
+  "lambda:InvokeFunction",
+  "sns:Publish",
+  "sqs:ChangeMessageVisibility",
+  "sqs:DeleteMessage",
+  "sqs:GetQueueAttributes",
+  "sqs:GetQueueUrl",
+  "sqs:ReceiveMessage",
+  "ssm:GetParameter",
+];
+
+describe.each([
+  ["WarehouseStack", () => warehouse, "warehouse"],
+  ["MarketStack", () => market, "market"],
+] as const)("%s: Lambdas y permisos", (_name, template, service) => {
+  it(`crea consumidor, list y sweep en ARM con Node 24, el rol ${service}_service y el topic`, () => {
+    template().resourcePropertiesCountIs(
+      "AWS::Lambda::Function",
+      {
+        Runtime: "nodejs24.x",
+        Architectures: ["arm64"],
+        Environment: {
+          Variables: Match.objectLike({
+            DB_USER: `${service}_service`,
+            DB_PASSWORD_PARAM: `/alegra-free-lunch/db/${service}-password`,
+            EVENTS_TOPIC_ARN: Match.anyValue(),
+          }),
+        },
+      },
+      3,
+    );
+  });
+
+  it("solo concede su contraseña, publicar, consumir su cola e invocar el barrido", () => {
+    expect([...new Set(actionsOf(statements(template())))].sort()).toEqual(CONSUMER_ACTIONS);
+  });
+
+  it(`ssm:GetParameter solo sobre la contraseña de ${service}`, () => {
+    const ssm = statements(template()).filter((s) =>
+      actionsOf([s]).some((a) => a.startsWith("ssm:")),
+    );
+    expect(ssm).toHaveLength(3);
+    for (const statement of ssm) {
+      expect(statement.Action).toBe("ssm:GetParameter");
+      expect(JSON.stringify(statement.Resource)).toContain(
+        `:parameter/alegra-free-lunch/db/${service}-password`,
+      );
+    }
+  });
+
+  it(`los permisos de SQS apuntan solo a la cola de ${service}, no a su DLQ (ADR-11)`, () => {
+    const sqs = statements(template()).filter((s) =>
+      actionsOf([s]).some((a) => a.startsWith("sqs:")),
+    );
+    expect(sqs).toHaveLength(1);
+    expect(sqs[0]?.Resource).toEqual({
+      "Fn::GetAtt": [expect.stringMatching(/^EventsQueue/), "Arn"],
+    });
+  });
+
+  it("programa el barrido de respaldo cada hora", () => {
+    template().hasResourceProperties("AWS::Scheduler::Schedule", {
+      ScheduleExpression: OUTBOX_SWEEP_CRON,
+    });
+  });
+});
+
+describe("WarehouseStack: cola y ruta", () => {
+  it("suscribe su cola solo con ingredients.requested e ingredients.purchased (§3.2)", () => {
+    warehouse.resourceCountIs("AWS::SNS::Subscription", 1);
+    warehouse.hasResourceProperties("AWS::SNS::Subscription", {
+      RawMessageDelivery: true,
+      FilterPolicy: { type: ["ingredients.requested", "ingredients.purchased"] },
+    });
+  });
+
+  it("consume con los valores por defecto: 10 mensajes, 10 s y DLQ tras 3 recepciones", () => {
+    warehouse.hasResourceProperties("AWS::Lambda::EventSourceMapping", {
+      BatchSize: 10,
+      FunctionResponseTypes: ["ReportBatchItemFailures"],
+    });
+    warehouse.hasResourceProperties("AWS::SQS::Queue", {
+      VisibilityTimeout: 60,
+      RedrivePolicy: Match.objectLike({ maxReceiveCount: 3 }),
+    });
+  });
+
+  it("expone GET /inventory", () => {
+    warehouse.hasResourceProperties("AWS::ApiGatewayV2::Route", { RouteKey: "GET /inventory" });
+  });
+});
+
+describe("MarketStack: compras en la plaza (ADR-11)", () => {
+  it("suscribe su cola solo con ingredients.missing (§3.2)", () => {
+    market.resourceCountIs("AWS::SNS::Subscription", 1);
+    market.hasResourceProperties("AWS::SNS::Subscription", {
+      RawMessageDelivery: true,
+      FilterPolicy: { type: ["ingredients.missing"] },
+    });
+  });
+
+  it("el consumidor tiene 30 s; las demás Lambdas conservan 10 s", () => {
+    market.resourcePropertiesCountIs(
+      "AWS::Lambda::Function",
+      { Environment: { Variables: Match.objectLike({ DB_USER: "market_service" }) }, Timeout: 30 },
+      1,
+    );
+    market.resourcePropertiesCountIs("AWS::Lambda::Function", { Timeout: 10 }, 2);
+  });
+
+  it("un mensaje por invocación, máximo 5 invocaciones a la vez (ADR-13)", () => {
+    market.hasResourceProperties("AWS::Lambda::EventSourceMapping", {
+      BatchSize: 1,
+      FunctionResponseTypes: ["ReportBatchItemFailures"],
+      ScalingConfig: { MaximumConcurrency: 5 },
+    });
+  });
+
+  it("visibility timeout de 180 s (6 × 30 s) y DLQ tras 20 recepciones", () => {
+    market.hasResourceProperties("AWS::SQS::Queue", {
+      VisibilityTimeout: 180,
+      RedrivePolicy: Match.objectLike({ maxReceiveCount: 20 }),
+    });
+  });
+
+  it("expone GET /purchases", () => {
+    market.hasResourceProperties("AWS::ApiGatewayV2::Route", { RouteKey: "GET /purchases" });
   });
 });

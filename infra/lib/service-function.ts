@@ -21,6 +21,8 @@ export interface ServiceFunctionProps {
    * sns:Publish sobre ese topic. Toda Lambda del servicio lo necesita, porque todas barren.
    */
   topic?: ITopic;
+  /** Por defecto 10 s (trabajo solo de DB). Solo market lo cambia: compra en la plaza (ADR-11). */
+  timeout?: Duration;
 }
 
 /**
@@ -29,7 +31,11 @@ export interface ServiceFunctionProps {
  * Extiende NodejsFunction (en vez de envolverla) para conservar los IDs lógicos.
  */
 export class ServiceFunction extends NodejsFunction {
-  constructor(scope: Construct, id: string, { service, handler, topic }: ServiceFunctionProps) {
+  constructor(
+    scope: Construct,
+    id: string,
+    { service, handler, topic, timeout = Duration.seconds(10) }: ServiceFunctionProps,
+  ) {
     const passwordParameter = dbConfig.passwordParameter(service);
 
     super(scope, id, {
@@ -39,7 +45,7 @@ export class ServiceFunction extends NodejsFunction {
       runtime: Runtime.NODEJS_24_X,
       architecture: Architecture.ARM_64,
       memorySize: 256,
-      timeout: Duration.seconds(10),
+      timeout,
       logGroup: new LogGroup(scope, `${id}Logs`, {
         retention: RetentionDays.ONE_WEEK,
         removalPolicy: RemovalPolicy.DESTROY,
