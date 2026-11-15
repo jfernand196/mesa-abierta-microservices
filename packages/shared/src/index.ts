@@ -25,6 +25,7 @@ export {
   type DashboardView,
   type Order,
   type OrderStatus,
+  type OrdersSummary,
   type Purchase,
   type Recipe,
 } from "./api";

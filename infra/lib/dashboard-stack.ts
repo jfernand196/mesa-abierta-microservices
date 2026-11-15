@@ -26,6 +26,11 @@ export class DashboardStack extends Stack {
       service: "dashboard",
       handler: "get-dashboard",
     });
+    // Resumen por rango para la tool get_orders_summary del agente (ADR-14).
+    const getOrdersSummary = new ServiceFunction(this, "GetOrdersSummary", {
+      service: "dashboard",
+      handler: "get-orders-summary",
+    });
 
     // Solo trabajo de DB por mensaje: sirven los valores por defecto (10 mensajes, 10 s, 2 a la vez).
     new ServiceQueue(this, "Events", {
@@ -47,6 +52,11 @@ export class DashboardStack extends Stack {
       httpApi: api,
       routeKey: HttpRouteKey.with("/dashboard", HttpMethod.GET),
       integration: new HttpLambdaIntegration("GetDashboardIntegration", getDashboard),
+    });
+    new HttpRoute(this, "GetOrdersSummaryRoute", {
+      httpApi: api,
+      routeKey: HttpRouteKey.with("/dashboard/orders/summary", HttpMethod.GET),
+      integration: new HttpLambdaIntegration("GetOrdersSummaryIntegration", getOrdersSummary),
     });
   }
 }

@@ -101,3 +101,18 @@ export interface DashboardView {
   /** Las más recientes primero, en cualquier estado (máximo 20). */
   recentOrders: DashboardOrder[];
 }
+
+/** `GET /dashboard/orders/summary?from&to`: resumen de las órdenes creadas en el rango. */
+export interface OrdersSummary {
+  /** Inicio del rango (inclusive), ISO 8601 UTC. */
+  from: string;
+  /** Fin del rango (exclusivo), ISO 8601 UTC. */
+  to: string;
+  total: number;
+  /** Siempre con los 5 estados. */
+  byStatus: Record<OrderStatus, number>;
+  /** Platos por receta asignada, de la más pedida a la menos. */
+  byRecipe: { recipeId: string; count: number }[];
+  /** Promedio entre la creación y la entrega de las entregadas; `null` si no hay. */
+  avgDeliverySeconds: number | null;
+}

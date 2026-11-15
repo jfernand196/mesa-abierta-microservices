@@ -431,8 +431,8 @@ describe("MarketStack: compras en la plaza (ADR-11)", () => {
 });
 
 describe("DashboardStack: proyección de lectura (ADR-10)", () => {
-  it("crea consumidor y GET en ARM con Node 24 y el rol dashboard_service, sin topic", () => {
-    dashboard.resourceCountIs("AWS::Lambda::Function", 2);
+  it("crea consumidor y los dos GET en ARM con Node 24 y el rol dashboard_service, sin topic", () => {
+    dashboard.resourceCountIs("AWS::Lambda::Function", 3);
     dashboard.resourcePropertiesCountIs(
       "AWS::Lambda::Function",
       {
@@ -446,7 +446,7 @@ describe("DashboardStack: proyección de lectura (ADR-10)", () => {
           }),
         },
       },
-      2,
+      3,
     );
   });
 
@@ -466,7 +466,7 @@ describe("DashboardStack: proyección de lectura (ADR-10)", () => {
     const ssm = statements(dashboard).filter((s) =>
       actionsOf([s]).some((a) => a.startsWith("ssm:")),
     );
-    expect(ssm).toHaveLength(2);
+    expect(ssm).toHaveLength(3);
     for (const statement of ssm) {
       expect(JSON.stringify(statement.Resource)).toContain(
         ":parameter/alegra-free-lunch/db/dashboard-password",
@@ -513,8 +513,11 @@ describe("DashboardStack: cola y ruta", () => {
     });
   });
 
-  it("expone GET /dashboard", () => {
+  it("expone GET /dashboard y GET /dashboard/orders/summary", () => {
     dashboard.hasResourceProperties("AWS::ApiGatewayV2::Route", { RouteKey: "GET /dashboard" });
+    dashboard.hasResourceProperties("AWS::ApiGatewayV2::Route", {
+      RouteKey: "GET /dashboard/orders/summary",
+    });
   });
 });
 
