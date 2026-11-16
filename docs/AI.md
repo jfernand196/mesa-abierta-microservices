@@ -4,7 +4,7 @@ Este documento explica qué hace el asistente, para qué caso de uso existe, có
 
 ## Caso de uso
 
-El gerente de la jornada no es técnico y está en pleno evento, muchas veces desde el celular. Necesita respuestas rápidas sin navegar tablas ni cruzar pestañas:
+El gerente de la jornada no es técnico y está en pleno evento, muchas veces desde el celular. Necesita respuestas rápidas sin navegar tablas ni cruzar pestañas. La idea se inspira en **Alegra Bot**: preguntar en lenguaje natural por la operación del negocio y recibir el dato, en vez de buscarlo en reportes. Preguntas típicas:
 
 - "¿Qué ingredientes están agotados?"
 - "¿Qué compras fallaron hoy?"
@@ -13,6 +13,10 @@ El gerente de la jornada no es técnico y está en pleno evento, muchas veces de
 - "Pide 2 platos"
 
 El botón **✨ Asistente** abre un panel lateral. En el estado vacío muestra preguntas sugeridas; cada respuesta trae un texto corto y, cuando hay una lista, una **tabla exportable a CSV**. Si el gerente pide platos, el asistente prepara un **borrador** y el pedido real solo se crea cuando él pulsa **Confirmar pedido**.
+
+## Por qué un agente con herramientas y no un chatbot
+
+Un chatbot que solo conversa respondería con lo que el modelo "cree" del restaurante, y en una operación en vivo eso es inventar cifras. Aquí el modelo no tiene datos propios: decide qué **herramienta** necesita, el backend la ejecuta contra las APIs reales y el modelo solo redacta con ese resultado. El prompt de sistema prohíbe responder cifras que no salgan de una tool, y la acción con efectos (pedir platos) pasa por una confirmación humana.
 
 ## Por qué aporta valor real
 
@@ -86,8 +90,47 @@ Cada tool call deja una línea JSON en CloudWatch con `tool`, `input`, `duration
 
 Tabla DynamoDB on-demand con TTL en `expiresAt` (15 minutos). Confirmar hace `UpdateItem` con la condición `status = PENDING AND expiresAt > ahora`: el TTL de DynamoDB borra con atraso, así que la condición también revisa el vencimiento. Si la condición falla, la respuesta distingue borrador inexistente (404), vencido (404) o ya confirmado (409). Si `POST /orders` falla, el borrador vuelve a `PENDING` para reintentar.
 
+## Ejemplos reales
+
+Respuestas del asistente desplegado (Gemini), tomadas de `POST /ai/ask` el 16 de noviembre de 2026.
+
+**"¿Cuánto stock hay de cada ingrediente?"** → `get_inventory`
+
+> Aquí tienes el estado actual de la bodega. Varios ingredientes están agotados (pollo, kétchup, limón, carne y tomate) y otros tienen stock bajo (queso y arroz), lo que podría afectar la preparación de algunos platos.
+
+| Ingrediente | Cantidad | Estado     |
+| ----------- | -------- | ---------- |
+| Queso       | 1        | Poco stock |
+| Pollo       | 0        | Agotado    |
+| Kétchup     | 0        | Agotado    |
+| Limón       | 0        | Agotado    |
+| Lechuga     | 3        | Disponible |
+| Carne       | 0        | Agotado    |
+| Cebolla     | 3        | Disponible |
+| Papa        | 3        | Disponible |
+| Arroz       | 1        | Poco stock |
+| Tomate      | 0        | Agotado    |
+
+**"¿Qué compras fallaron hoy?"** → `get_purchase_history` con `onlyFailed` y `todayOnly`
+
+> Hoy solo se ha registrado una compra fallida en la plaza: se intentó comprar cebolla pero no hubo disponibilidad.
+
+| Ingrediente | Cantidad pedida | Hora (Bogotá) |
+| ----------- | --------------- | ------------- |
+| cebolla     | 1               | 8:08:23 a. m. |
+
+**"Pide 2 platos"** → `propose_order`
+
+> He preparado una propuesta para pedir 2 platos. Por favor, confírmela con el botón 'Confirmar pedido' en su pantalla; recuerde que esta propuesta vencerá a las 8:23 a. m.
+
+La respuesta trae `draft: { id, dishes: 2, expiresAt }`. El primer `POST /ai/drafts/{id}/confirm` respondió 200 con el `batchId` y los 2 platos llegaron a `DELIVERED`; el segundo, sobre el mismo borrador, respondió 409 "Este pedido ya fue confirmado." y no creó otro pedido.
+
+**Cuota agotada:** cuando los dos modelos de Gemini responden 429, el gerente ve "El asistente está ocupado, intenta en un minuto." en vez de un error técnico.
+
 ## Trabajo futuro
 
 - **Servidor MCP** con las mismas tools, para consultar la operación desde Claude, Cursor u otro cliente MCP (PLANNING §7.3).
+- **WhatsApp:** el mismo agente detrás de un número de WhatsApp Business, para que el gerente pregunte sin abrir el tablero.
+- **Reportes programados:** un resumen al cierre de la jornada (platos entregados, compras fallidas, ingredientes agotados) enviado por correo o WhatsApp, con las mismas tools y EventBridge Scheduler.
 - **Respuestas en streaming** para mostrar el texto mientras se genera.
 - **Historial completo de compras con filtro por fecha** en market, para no depender de los últimos 100 intentos.
