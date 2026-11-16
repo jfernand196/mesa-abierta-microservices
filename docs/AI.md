@@ -54,10 +54,10 @@ sequenceDiagram
 
 Bucle propio que no depende del proveedor: habla con la interfaz `LlmClient` (ADR-16). Cada paso envía el historial, el modelo pide una o varias tools, el backend las ejecuta en paralelo y devuelve todos los resultados en un solo mensaje. La respuesta final es un JSON `{ text, table }`, con `table` nulo cuando no aporta; el backend lo valida y, si no llega bien, muestra el texto sin tabla.
 
-| Proveedor (`LLM_PROVIDER`)            | Modelos                                                                     | Detalles                                                                                                                         |
-| ------------------------------------- | --------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| `gemini` (por defecto, plan gratuito) | `GEMINI_MODELS`: `gemini-3-flash-preview`, respaldo `gemini-3.5-flash-lite` | Ante un 429 pasa al siguiente modelo y recuerda por un minuto que el primero está agotado. Solo el 429 cambia de modelo.         |
-| `claude`                              | `claude-opus-5-5`, esfuerzo `low`                                           | Salida estructurada (`output_config.format`) y respaldo del servidor si el modelo rechaza la solicitud (`fallbacks: "default"`). |
+| Proveedor (`LLM_PROVIDER`)            | Modelos                                                                     | Detalles                                                                                                                                      |
+| ------------------------------------- | --------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `gemini` (por defecto, plan gratuito) | `GEMINI_MODELS`: `gemini-3-flash-preview`, respaldo `gemini-3.5-flash-lite` | Ante un 429, o si no responde en 10 s habiendo respaldo, pasa al siguiente modelo y lo da por agotado un minuto (log `gemini model skipped`). |
+| `claude`                              | `claude-opus-5-5`, esfuerzo `low`                                           | Salida estructurada (`output_config.format`) y respaldo del servidor si el modelo rechaza la solicitud (`fallbacks: "default"`).              |
 
 **Privacidad:** en el plan gratuito de Gemini, Google usa el contenido para mejorar sus productos. Se acepta solo porque son datos de prueba sin datos personales; con datos reales se usaría un plan de pago.
 
