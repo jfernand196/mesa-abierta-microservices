@@ -643,7 +643,7 @@ Cada servicio separa **dominio** (reglas puras, testeables sin AWS) de **infraes
 
 ### Día 7 — Documentación y entrega
 
-- [ ] `README.md`: problema, demo, arquitectura, cómo correrlo, decisiones, uso de IA en el desarrollo
+- [x] `README.md`: problema, demo, arquitectura, cómo correrlo, decisiones, uso de IA en el desarrollo (con Claude Code, `CLAUDE.md`, skills y permisos), riesgos conocidos y mejoras futuras
 - [ ] `docs/ARCHITECTURE.md`
 - [x] Limpiar los datos de prueba en Neon (órdenes que quedaron en `PENDING` de los lotes del día 2, con sus asignaciones y outbox), con una migración o script revisado y mi confirmación
   - Incluye las órdenes de prueba de los días 3 y 4 (también en `dashboard.orders` y `dashboard.purchases`, que no recibieron backfill: ADR-10). Debe dejar la bodega y la proyección del dashboard en el **mismo estado inicial, con las mismas versiones**: `warehouse.inventory` y `dashboard.inventory` en 5 por ingrediente con versión 0, `warehouse.movements` solo con los `INITIAL`, y los `processed_messages` y outbox de ambos servicios vacíos, para que los eventos nuevos (versión ≥ 1) apliquen de cero.
