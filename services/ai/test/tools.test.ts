@@ -36,10 +36,14 @@ describe("get_purchase_history", () => {
       NOW,
     );
 
+    // 15:00 UTC son las 10:00 a. m. en Bogotá: la hora llega ya convertida, sin la UTC.
     expect(result).toMatchObject({
       count: 1,
       purchases: [{ ingredient: "tomato", quantitySold: 0 }],
     });
+    const [failed] = (result as { purchases: Record<string, unknown>[] }).purchases;
+    expect(failed).not.toHaveProperty("createdAt");
+    expect(String(failed?.createdAtBogota)).toMatch(/15\/11\/(20)?26.* 10:00:00/);
   });
 
   it("rechaza un ingrediente que no existe para que el modelo corrija", async () => {

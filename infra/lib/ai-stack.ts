@@ -19,8 +19,12 @@ export const LLM = {
   provider: "gemini",
   keyEnv: "GEMINI_API_KEY_PARAM",
   keyParameter: "/alegra-free-lunch/ai/gemini-api-key",
-  /** Flash primero y Flash-Lite de respaldo ante un 429 (verificados en el plan gratuito). */
-  models: "gemini-3-flash-preview,gemini-3.5-flash-lite",
+  /**
+   * Flash-Lite primero y Flash de respaldo ante un 429 o un timeout (verificados en el plan
+   * gratuito). El 16 de noviembre Flash se colgó dos veces en el paso final; Flash-Lite respondió
+   * en 1 a 3 s.
+   */
+  models: "gemini-3.5-flash-lite,gemini-3-flash-preview",
 } as const;
 
 export interface AiStackProps extends StackProps {

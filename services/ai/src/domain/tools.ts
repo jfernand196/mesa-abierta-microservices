@@ -93,6 +93,17 @@ export class ToolInputError extends Error {}
 const BOGOTA_OFFSET_MS = 5 * 3_600_000;
 const DAY_MS = 86_400_000;
 
+/**
+ * Fecha y hora en Bogotá, lista para mostrar. Las tools entregan las horas ya convertidas: el
+ * modelo no hace cálculos de fechas (Flash-Lite mostraba la hora UTC como si fuera de Bogotá).
+ */
+export const bogotaTime = (iso: string) =>
+  new Date(iso).toLocaleString("es-CO", {
+    timeZone: "America/Bogota",
+    dateStyle: "short",
+    timeStyle: "medium",
+  });
+
 export function startOfBogotaDay(now: Date): Date {
   const local = now.getTime() - BOGOTA_OFFSET_MS;
   return new Date(local - (local % DAY_MS) + BOGOTA_OFFSET_MS);
@@ -146,18 +157,32 @@ export async function runTool(
     case "get_orders_summary": {
       const from = optionalString(input, "from");
       const to = optionalString(input, "to");
-      return ports.ordersSummary({ ...(from ? { from } : {}), ...(to ? { to } : {}) });
+      const summary = await ports.ordersSummary({
+        ...(from ? { from } : {}),
+        ...(to ? { to } : {}),
+      });
+      return { ...summary, from: bogotaTime(summary.from), to: bogotaTime(summary.to) };
     }
     case "get_purchase_history": {
       const purchases = filterPurchases(await ports.purchases(), input, now);
-      return { count: purchases.length, purchases };
+      return {
+        count: purchases.length,
+        purchases: purchases.map(({ createdAt, ...rest }) => ({
+          ...rest,
+          createdAtBogota: bogotaTime(createdAt),
+        })),
+      };
     }
     case "get_recipes":
       return { recipes: await ports.recipes() };
     case "propose_order": {
       if (!isValidDishes(input.dishes))
         throw new ToolInputError("dishes debe ser un entero de 1 a 500");
-      return { draft: await ports.createDraft(input.dishes), requiresConfirmation: true };
+      const draft = await ports.createDraft(input.dishes);
+      return {
+        draft: { ...draft, expiresAt: bogotaTime(draft.expiresAt) },
+        requiresConfirmation: true,
+      };
     }
     default:
       throw new ToolInputError(`La tool ${name} no existe`);

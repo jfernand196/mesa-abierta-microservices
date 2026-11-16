@@ -41,16 +41,15 @@ function dateContext(now: Date): string {
 /** Ejecuta una tool call y la deja en el log con tool, input, duración y conversationId. */
 async function execute(
   deps: AgentDeps,
+  ports: ToolPorts,
   call: ToolCall,
   conversationId: string,
-  onDraft: (draft: OrderDraft) => void,
 ): Promise<ToolOutcome> {
   const started = deps.clock();
   const log = deps.logger.child({ conversationId });
   const fields = { tool: call.name, input: call.input };
   try {
-    const result = await runTool(call.name, call.input, deps.ports, new Date(started));
-    if (call.name === "propose_order") onDraft((result as { draft: OrderDraft }).draft);
+    const result = await runTool(call.name, call.input, ports, new Date(started));
     log.info("tool call", { ...fields, durationMs: deps.clock() - started, ok: true });
     return { call, content: JSON.stringify(result), isError: false };
   } catch (error) {
@@ -83,6 +82,11 @@ export function createAgent(deps: AgentDeps) {
       userText: [dateContext(new Date(deps.clock())), req.question],
     });
     let draft: OrderDraft | null = null;
+    // El modelo ve la hora de vencimiento en Bogotá; la UI recibe el borrador tal cual (ISO).
+    const ports: ToolPorts = {
+      ...deps.ports,
+      createDraft: async (dishes) => (draft = await deps.ports.createDraft(dishes)),
+    };
 
     for (let step = 1; step <= MAX_AGENT_STEPS; step++) {
       const remaining = deadline - deps.clock();
@@ -103,9 +107,7 @@ export function createAgent(deps: AgentDeps) {
 
       // En paralelo, y todos los resultados en un solo mensaje.
       conversation.addToolResults(
-        await Promise.all(
-          turn.calls.map((call) => execute(deps, call, req.conversationId, (d) => (draft = d))),
-        ),
+        await Promise.all(turn.calls.map((call) => execute(deps, ports, call, req.conversationId))),
       );
     }
 
