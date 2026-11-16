@@ -577,10 +577,10 @@ Cada servicio separa **dominio** (reglas puras, testeables sin AWS) de **infraes
 
 ### Día 5 — IA
 
-- [ ] `ai-service`: agente con tools de lectura y `propose_order` con confirmación
-- [ ] Panel del asistente en la UI con sugerencias y tablas exportables
-- [ ] Logs de trazabilidad de _tool calls_, límites y validaciones
-- [ ] `docs/AI.md`
+- [x] `ai-service`: agente con tools de lectura y `propose_order` con confirmación (Gemini por defecto, ADR-16). Verificado el 16 de noviembre: "Pide 2 platos" dejó un borrador, la primera confirmación creó el lote y sus 2 platos llegaron a `DELIVERED`, y la segunda sobre el mismo borrador respondió 409 sin crear otro pedido
+- [x] Panel del asistente en la UI con sugerencias y tablas exportables (Gemini responde con el schema `{ text, table }`, igual que Claude; antes las listas llegaban sin tabla)
+- [x] Logs de trazabilidad de _tool calls_, límites y validaciones
+- [x] `docs/AI.md`
 
 ### Día 6 — Calidad
 
