@@ -19,6 +19,11 @@ import type { ToolSpec } from "../../domain/tools";
 export const DEFAULT_GEMINI_MODELS = ["gemini-3-flash-preview", "gemini-3.5-flash-lite"];
 /** Un modelo que respondió 429 no se vuelve a intentar durante este tiempo. */
 export const EXHAUSTED_FOR_MS = 60_000;
+/**
+ * Tiempo máximo de un modelo cuando queda otro de respaldo. Un paso normal tarda de 2 a 5 s; el 16
+ * de noviembre Flash no respondió en un paso y se llevó los 24 s del agente sin probar Flash-Lite.
+ */
+export const ATTEMPT_TIMEOUT_MS = 10_000;
 
 const API = "https://generativelanguage.googleapis.com/v1beta/models";
 /**
@@ -152,16 +157,32 @@ export interface GeminiOptions {
   apiKey: () => Promise<string>;
   pool: ModelPool;
   fetchFn?: typeof fetch;
+  /** Se llama cuando se salta un modelo, para dejarlo en el log. */
+  onSkip?: (model: string, reason: SkipReason) => void;
 }
 
+export type SkipReason = "quota" | "timeout";
+
 /**
- * Implementación de `LlmClient` con la API de Gemini (ADR-16). Si un modelo responde 429 se marca
- * agotado por un minuto y se pasa al siguiente; cualquier otro error se reporta. Sin modelos
- * disponibles, o sin tiempo, lanza `LlmBusyError`.
+ * Implementación de `LlmClient` con la API de Gemini (ADR-16). Si un modelo responde 429, o no
+ * responde en `ATTEMPT_TIMEOUT_MS` habiendo otro de respaldo, se marca agotado por un minuto y se
+ * pasa al siguiente; cualquier otro error se reporta. Sin modelos disponibles, o sin tiempo, lanza
+ * `LlmBusyError`.
  */
-export function createGeminiClient({ apiKey, pool, fetchFn = fetch }: GeminiOptions): LlmClient {
-  /** Una llamada a un modelo; `null` si respondió 429 (queda agotado por un minuto). */
-  async function generate(model: string, body: object, timeoutMs: number) {
+export function createGeminiClient({
+  apiKey,
+  pool,
+  fetchFn = fetch,
+  onSkip,
+}: GeminiOptions): LlmClient {
+  function skip(model: string, reason: SkipReason) {
+    pool.exhaust(model);
+    onSkip?.(model, reason);
+    return null;
+  }
+
+  /** Una llamada a un modelo; `null` si se salta (queda agotado por un minuto). */
+  async function generate(model: string, body: object, timeoutMs: number, hasFallback: boolean) {
     let response: Response;
     try {
       response = await fetchFn(`${API}/${encodeURIComponent(model)}:generateContent`, {
@@ -172,14 +193,12 @@ export function createGeminiClient({ apiKey, pool, fetchFn = fetch }: GeminiOpti
       });
     } catch (error) {
       if (error instanceof DOMException && error.name === "TimeoutError") {
+        if (hasFallback) return skip(model, "timeout");
         throw new LlmBusyError(`${model} no respondió a tiempo`);
       }
       throw error;
     }
-    if (response.status === 429) {
-      pool.exhaust(model);
-      return null;
-    }
+    if (response.status === 429) return skip(model, "quota");
     const parsed = (await response.json().catch(() => null)) as GenerateResponse | null;
     if (!response.ok || !parsed) throw new GeminiApiError(`${model} respondió ${response.status}`);
     return toTurn(parsed, model);
@@ -203,15 +222,18 @@ export function createGeminiClient({ apiKey, pool, fetchFn = fetch }: GeminiOpti
       return {
         async next({ timeoutMs }) {
           const deadline = Date.now() + timeoutMs;
-          for (const model of pool.available()) {
+          const models = pool.available();
+          for (const [index, model] of models.entries()) {
             const remaining = deadline - Date.now();
             if (remaining <= 0) break;
+            const hasFallback = index < models.length - 1;
             const switched = lastModel !== undefined && lastModel !== model;
             const body = {
               ...base,
               contents: switched ? withForeignSignatures(contents) : contents,
             };
-            const result = await generate(model, body, remaining);
+            const timeout = hasFallback ? Math.min(remaining, ATTEMPT_TIMEOUT_MS) : remaining;
+            const result = await generate(model, body, timeout, hasFallback);
             if (!result) continue;
             lastModel = model;
             if (result.turn.kind === "tool_calls") {

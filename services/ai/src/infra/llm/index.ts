@@ -1,3 +1,4 @@
+import { logger } from "@alegra-free-lunch/shared";
 import type { LlmClient } from "../../domain/llm";
 import { required } from "../runtime";
 import { cachedApiKey } from "./api-key";
@@ -26,6 +27,7 @@ export function createLlmClient(env: NodeJS.ProcessEnv = process.env): LlmClient
       return createGeminiClient({
         apiKey: cachedApiKey(required(env, "GEMINI_API_KEY_PARAM")),
         pool: createModelPool(parseModels(env.GEMINI_MODELS)),
+        onSkip: (model, reason) => logger.warn("gemini model skipped", { model, reason }),
       });
     case "claude":
       return createClaudeClient(

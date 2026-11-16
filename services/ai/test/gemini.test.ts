@@ -55,6 +55,23 @@ describe("cliente de Gemini con modelos de respaldo", () => {
     await expect(exhausted.ask()).rejects.toThrow(LlmBusyError);
   });
 
+  it("si un modelo no responde a tiempo pasa al de respaldo; si es el último, está ocupado", async () => {
+    const timeout = () => {
+      throw new DOMException("timeout", "TimeoutError");
+    };
+    const { ask, fetchFn } = setup([timeout, () => answer("hola")]);
+
+    await expect(ask()).resolves.toMatchObject({
+      kind: "final",
+      text: "hola",
+      model: "flash-lite",
+    });
+    expect(fetchFn.mock.calls.map(modelOf)).toEqual(["flash", "flash-lite"]);
+
+    const slow = setup([quota, timeout]);
+    await expect(slow.ask()).rejects.toThrow(LlmBusyError);
+  });
+
   it("pide la respuesta final con el schema de { text, table }", async () => {
     const { ask, fetchFn } = setup([]);
 
