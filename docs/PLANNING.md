@@ -418,7 +418,8 @@ El gerente no técnico necesita respuestas rápidas en pleno evento ("¿qué se 
 - **E2E:** pedir X platos en el entorno desplegado y esperar que todos lleguen a `DELIVERED`.
 - **Prueba de carga:** 200 platos de golpe; medir tiempo hasta la última entrega y revisar que la DLQ quede vacía.
 - **CI (GitHub Actions):** lint + tests en cada push y PR.
-- **Observabilidad:** logs JSON estructurados con `correlationId`, métricas de duración (`dbMs`, `marketMs`), alarma si la DLQ recibe mensajes.
+- **Observabilidad:** logs JSON estructurados con `correlationId`; duración por invocación con las métricas de Lambda en CloudWatch (`Duration`, `Errors`, `Throttles`, `ConcurrentExecutions`) y las líneas `REPORT` de cada invocación (duración, arranque en frío, memoria), consultables con Logs Insights; alarma si la DLQ recibe mensajes.
+- **Mejora futura:** medir por separado el tiempo en la base y en la plaza dentro de cada invocación (campos `dbMs` y `marketMs` en los logs), para saber qué parte de la duración de market es la plaza y cuál PostgreSQL.
 
 ### 9.1 Resultados (día 6)
 
@@ -457,7 +458,6 @@ E2E del mismo día: 3 platos en 7,6 s, verificaciones OK.
 - market: 413 invocaciones con `ingredients purchased` y solo 4 con `nothing bought, retrying later` (backoff con `ChangeMessageVisibility`, ADR-11): los intentos en 0 casi siempre se resuelven con los reintentos rápidos dentro de la misma invocación.
 - Colas: el mensaje más viejo nunca pasó de 5 s (market) ni de 2 s en las demás; ninguna acumula backlog. Las cinco alarmas de DLQ siguen en `OK`.
 - Los máximos de ~1 s coinciden con los arranques en frío (los primeros mensajes del lote); los p95 caben con holgura en los timeouts (10 s, 30 s en market) y la memoria usa a lo sumo el 56 % de 256 MB.
-- **Diferencia con §9:** los campos `dbMs` y `marketMs` no se emiten en los logs; la duración por invocación sale de las líneas `REPORT` de Lambda, que alcanzan para este análisis. Agregarlos queda como mejora.
 
 **Sin ajustes de concurrencia.** El cuello de botella es la plaza (la mayor parte del tiempo los platos están en `BUYING`), no la base ni las colas: sin errores, sin throttles y sin mensajes en DLQ. Subir `maxConcurrency` de market por encima de 5 (ADR-13) bajaría el p95, pero la plaza solo se validó con 30 llamadas en paralelo y 33 s para 200 platos ya es aceptable.
 
