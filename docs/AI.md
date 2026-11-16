@@ -56,7 +56,7 @@ Bucle propio que no depende del proveedor: habla con la interfaz `LlmClient` (AD
 
 | Proveedor (`LLM_PROVIDER`)            | Modelos                                                                     | Detalles                                                                                                                                      |
 | ------------------------------------- | --------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `gemini` (por defecto, plan gratuito) | `GEMINI_MODELS`: `gemini-3-flash-preview`, respaldo `gemini-3.5-flash-lite` | Ante un 429, o si no responde en 10 s habiendo respaldo, pasa al siguiente modelo y lo da por agotado un minuto (log `gemini model skipped`). |
+| `gemini` (por defecto, plan gratuito) | `GEMINI_MODELS`: `gemini-3.5-flash-lite`, respaldo `gemini-3-flash-preview` | Ante un 429, o si no responde en 10 s habiendo respaldo, pasa al siguiente modelo y lo da por agotado un minuto (log `gemini model skipped`). |
 | `claude`                              | `claude-opus-5-5`, esfuerzo `low`                                           | Salida estructurada (`output_config.format`) y respaldo del servidor si el modelo rechaza la solicitud (`fallbacks: "default"`).              |
 
 **Privacidad:** en el plan gratuito de Gemini, Google usa el contenido para mejorar sus productos. Se acepta solo porque son datos de prueba sin datos personales; con datos reales se usaría un plan de pago.
@@ -77,6 +77,7 @@ Las tools leen por las **APIs HTTP** de los servicios y nunca por el schema de o
 - **Pasos del agente:** máximo 6 llamadas al modelo por pregunta y 24 s en total, porque API Gateway corta a los 30 s. Si se agota, el asistente lo dice y sugiere una pregunta más concreta.
 - **Respuestas de las tools y del modelo:** se validan antes de usarse. Una tabla malformada se descarta y se muestra solo el texto.
 - **Throttling de `POST /ai/ask`:** contadores atómicos en DynamoDB por ventana de un minuto: 10 preguntas por IP y 60 en total (protege la cuota del modelo), además del límite general del stage de API Gateway. Responde 429 con el formato de error común.
+- **Cálculos exactos en el código, no en el modelo:** fechas, sumas y conteos los hace el backend. Las tools entregan las horas ya en hora de Bogotá (`createdAtBogota`, `from`/`to` del resumen, vencimiento del borrador), filtran "hoy" con la medianoche de Bogotá y traen `count` y `total` calculados; el prompt le pide al modelo usar esos valores tal cual. Un modelo pequeño se equivoca convirtiendo zonas horarias: Flash-Lite mostró una compra de las 8:08 a. m. como "1:08 p. m." (la hora UTC) antes de esta regla.
 - **Alcance:** el prompt de sistema limita al asistente a la operación del restaurante.
 - **Modelo ocupado:** si todos los modelos responden 429 o se acaban los 24 s, el gerente ve "El asistente está ocupado, intenta en un minuto." (429).
 - **Secretos:** la API key del proveedor activo vive en SSM (`/alegra-free-lunch/ai/gemini-api-key`, SecureString) y solo la Lambda de `ask` puede leerla.
