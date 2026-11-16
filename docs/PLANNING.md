@@ -399,6 +399,15 @@ El gerente no técnico necesita respuestas rápidas en pleno evento ("¿qué se 
 - CORS restringido al dominio de CloudFront.
 - La app es pública por requisito del reto; en producción iría detrás de autenticación (p. ej. Cognito).
 
+### 8.1 Revisión del día 6
+
+| Área       | Resultado                                                                                                                                                                                                                                                                                                                                                                                |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| IAM        | Mínimo privilegio en todos los roles: `ssm:GetParameter` solo sobre la contraseña de su servicio (o la API key del proveedor activo en `ai`), `sns:Publish` solo sobre el topic, permisos de SQS solo sobre la cola propia, DynamoDB con las acciones exactas de cada Lambda. Sin `*` salvo `cloudfront:CreateInvalidation` del `BucketDeployment` de CDK (solo en despliegue).          |
+| CORS       | Probado contra la API: un origen ajeno no recibe `access-control-allow-origin`; el dominio de CloudFront sí, con `GET, POST` y solo `content-type`.                                                                                                                                                                                                                                      |
+| Secretos   | Ninguno en el árbol ni en el historial de git (URLs con contraseña, llaves de AWS, Gemini, Anthropic, Neon y llaves privadas). Todos en SSM; los scripts leen la URL directa de SSM o de la terminal.                                                                                                                                                                                    |
+| Throttling | Stage `$default` a 20 req/s con ráfaga de 50; `POST /ai/ask` además con 10/min por IP y 60/min global. **Hallazgo:** `POST /orders` acepta hasta 500 platos por petición con el mismo límite de 20 req/s; un cliente podría pedir miles de platos por segundo. Propuesta: _throttling_ por ruta en `POST /orders` (p. ej. 1 req/s, ráfaga 5). Pendiente de decidir: necesita despliegue. |
+
 ---
 
 ## 9. Calidad, pruebas y observabilidad
@@ -410,6 +419,33 @@ El gerente no técnico necesita respuestas rápidas en pleno evento ("¿qué se 
 - **Prueba de carga:** 200 platos de golpe; medir tiempo hasta la última entrega y revisar que la DLQ quede vacía.
 - **CI (GitHub Actions):** lint + tests en cada push y PR.
 - **Observabilidad:** logs JSON estructurados con `correlationId`, métricas de duración (`dbMs`, `marketMs`), alarma si la DLQ recibe mensajes.
+
+### 9.1 Resultados (día 6)
+
+| Prueba      | Cómo se corre                                                                             | Qué verifica                                                                                                                                  |
+| ----------- | ----------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| E2E         | `npm run e2e` (contra lo desplegado)                                                      | 3 platos llegan a `DELIVERED` en menos de 3 min y pasan las verificaciones de abajo                                                           |
+| Carga       | `npm run load-test [-- N]` (200 por defecto)                                              | Tiempo total, p50 y p95 por plato, compras e intentos en 0, y las verificaciones de abajo                                                     |
+| Integración | `npm run test:integration` (PostgreSQL 17 en Docker; en la CI, un servicio de PostgreSQL) | Dos reservas simultáneas del mismo ingrediente no dejan stock negativo; el mismo mensaje entregado dos veces a la vez se procesa una sola vez |
+
+**Verificaciones al cerrar un lote** (`scripts/lib/batch-run.mjs`, solo lectura, URL directa desde SSM): ninguna orden del lote fuera de `DELIVERED`, ninguna reserva del lote sin `RESERVED`, ningún ingrediente negativo, inventario igual a la suma de `warehouse.movements`, las cinco DLQ vacías y ningún outbox con eventos sin publicar.
+
+**Prueba de carga, 16 de noviembre (lote `ed98a02f`, 200 platos en un solo `POST /orders`):**
+
+| Métrica                                                | Valor                                                                                            |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------ |
+| Tiempo total (primera orden creada → última entregada) | **33,1 s**                                                                                       |
+| Por plato p50 / p95 / máx.                             | **23,9 s / 32,4 s** / 33,1 s                                                                     |
+| Intentos en la plaza                                   | 656: **522 con compra**, **134 en 0** (20 %, coherente con el ≈ 17 % de §5.1)                    |
+| Unidades compradas                                     | 1 372                                                                                            |
+| Errores y throttles de Lambda en la ventana            | 0 y 0 (concurrencia máxima de la cuenta: 13)                                                     |
+| Verificaciones                                         | Todas OK: 200 `DELIVERED`, sin negativos, inventario cuadrado, DLQ vacías, outbox sin pendientes |
+
+E2E del mismo día: 3 platos en 7,6 s, verificaciones OK.
+
+**Sin ajustes de concurrencia.** El cuello de botella es la plaza (la mayor parte del tiempo los platos están en `BUYING`), no la base ni las colas: sin errores, sin throttles y sin mensajes en DLQ. Subir `maxConcurrency` de market por encima de 5 (ADR-13) bajaría el p95, pero la plaza solo se validó con 30 llamadas en paralelo y 33 s para 200 platos ya es aceptable.
+
+**Los tests de integración detectan lo que prueban:** un pool de prueba espera 200 ms después de leer el stock para que las dos transacciones se solapen siempre. Al quitar el `FOR UPDATE` de `lockStock`, el test de reservas falla (la segunda transacción intenta descontar stock que ya no existe); al romper la marca de `processed_messages`, el del duplicado falla (el tomate se descuenta dos veces).
 
 ---
 
@@ -564,8 +600,8 @@ Cada servicio separa **dominio** (reglas puras, testeables sin AWS) de **infraes
 - [x] `market-service`: compra con backoff + jitter, concurrencia máxima 5 (ADR-13), `GET /purchases`
   - **Diseño mixto de reintentos** (ADR-11, "Compras en la plaza"): hasta 3 intentos rápidos por invocación; compra parcial → `ingredients.purchased`; sin compra → `ChangeMessageVisibility` con backoff creciente y `batchItemFailures`.
   - **`batchSize: 1`, timeout de 30 s, `maxReceiveCount: 20` y concurrencia máxima de 5** (§5.1, ADR-13). El consumidor procesa en secuencia: ≈ 2 s por mensaje en el caso típico y menos de 10 s en el peor. El visibility timeout sale solo de `ServiceQueue` (6 × 30 s = 180 s) y supera los 30 s del barrido. Requiere la opción `timeout` en `ServiceFunction` (hoy fija en 10 s); `ServiceQueue` ya acepta `batchSize` y `maxReceiveCount`.
-- [ ] Tests de integración: concurrencia sin stock negativo, idempotencia
-- [ ] **Hito:** pedir 50 platos y verlos llegar a `DELIVERED` (10 platos verificados el día 3: todos `DELIVERED` en < 30 s, inventario sin negativos y cuadrado con los movimientos, DLQ y outbox vacíos; los 50 quedan para la prueba de carga)
+- [x] Tests de integración: concurrencia sin stock negativo, idempotencia (hechos el día 6 contra PostgreSQL real, §9.1)
+- [x] **Hito:** pedir 50 platos y verlos llegar a `DELIVERED` (10 platos verificados el día 3: todos `DELIVERED` en < 30 s, inventario sin negativos y cuadrado con los movimientos, DLQ y outbox vacíos; los 50 quedan para la prueba de carga; el día 6 llegaron 200 en 33 s, §9.1)
 
 ### Día 4 — Dashboard
 
@@ -584,10 +620,10 @@ Cada servicio separa **dominio** (reglas puras, testeables sin AWS) de **infraes
 
 ### Día 6 — Calidad
 
-- [ ] E2E y prueba de carga (200 platos); ajustar concurrencia y tiempos
+- [x] E2E y prueba de carga (200 platos); ajustar concurrencia y tiempos: 200 platos en 33,1 s (p50 23,9 s, p95 32,4 s), todas las verificaciones OK y sin ajustes de concurrencia (§9.1)
 - [ ] Alarma de DLQ, revisión de logs y métricas
 - [ ] Prueba de usuario con otra persona y correcciones de UX
-- [ ] Revisión de seguridad (IAM, CORS, throttling, secretos)
+- [x] Revisión de seguridad (IAM, CORS, throttling, secretos), §8.1
 
 ### Día 7 — Documentación y entrega
 
