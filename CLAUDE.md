@@ -21,7 +21,7 @@ Convenciones técnicas del proyecto. El diseño completo y las decisiones están
 ## Reglas
 
 - Ejecuta siempre los comandos desde la raíz del repo.
-- Corre `npm run check:fast` (lockfile, formato, lint, typecheck y tests unitarios, sin los de CDK) antes de cada commit. `npm run check` (todo, con los tests de CDK) queda para la CI y para antes de cada `cdk deploy`.
+- Corre `npm run check:fast` (lockfile, formato, lint, typecheck y tests unitarios, sin los de CDK) antes de cada commit. `npm run check` (todo, con los tests de CDK) lo corre la CI; no lo corras en local antes de un deploy: haz push, saca el `cdk diff` mientras la CI corre y despliega solo si la CI del último commit está en verde.
 - Código nuevo: escribe solo el test del caso normal y el del caso borde más importante; el resto de la cobertura queda para el día 6.
 - Commits pequeños con conventional commits (`feat:`, `fix:`, `chore:`, `docs:`, `test:`, `ci:`).
 - Dependencias con `npm install`, nunca editando `package.json` a mano.
