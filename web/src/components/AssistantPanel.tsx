@@ -141,7 +141,11 @@ export function AssistantPanel({ open, onOpenChange, onOrdered }: AssistantPanel
   const [thinking, setThinking] = useState(false);
   const endRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => endRef.current?.scrollIntoView({ block: "end" }), [messages, thinking]);
+  // Con llaves: en Chrome reciente scrollIntoView devuelve una Promise y React tomaría el valor
+  // devuelto como función de limpieza.
+  useEffect(() => {
+    void endRef.current?.scrollIntoView({ block: "end" });
+  }, [messages, thinking]);
 
   const ask = async (text: string) => {
     const trimmed = text.trim();
