@@ -401,12 +401,12 @@ El gerente no técnico necesita respuestas rápidas en pleno evento ("¿qué se 
 
 ### 8.1 Revisión del día 6
 
-| Área       | Resultado                                                                                                                                                                                                                                                                                                                                                                                |
-| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| IAM        | Mínimo privilegio en todos los roles: `ssm:GetParameter` solo sobre la contraseña de su servicio (o la API key del proveedor activo en `ai`), `sns:Publish` solo sobre el topic, permisos de SQS solo sobre la cola propia, DynamoDB con las acciones exactas de cada Lambda. Sin `*` salvo `cloudfront:CreateInvalidation` del `BucketDeployment` de CDK (solo en despliegue).          |
-| CORS       | Probado contra la API: un origen ajeno no recibe `access-control-allow-origin`; el dominio de CloudFront sí, con `GET, POST` y solo `content-type`.                                                                                                                                                                                                                                      |
-| Secretos   | Ninguno en el árbol ni en el historial de git (URLs con contraseña, llaves de AWS, Gemini, Anthropic, Neon y llaves privadas). Todos en SSM; los scripts leen la URL directa de SSM o de la terminal.                                                                                                                                                                                    |
-| Throttling | Stage `$default` a 20 req/s con ráfaga de 50; `POST /ai/ask` además con 10/min por IP y 60/min global. **Hallazgo:** `POST /orders` acepta hasta 500 platos por petición con el mismo límite de 20 req/s; un cliente podría pedir miles de platos por segundo. Propuesta: _throttling_ por ruta en `POST /orders` (p. ej. 1 req/s, ráfaga 5). Pendiente de decidir: necesita despliegue. |
+| Área       | Resultado                                                                                                                                                                                                                                                                                                                                                                                           |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| IAM        | Mínimo privilegio en todos los roles: `ssm:GetParameter` solo sobre la contraseña de su servicio (o la API key del proveedor activo en `ai`), `sns:Publish` solo sobre el topic, permisos de SQS solo sobre la cola propia, DynamoDB con las acciones exactas de cada Lambda. Sin `*` salvo `cloudfront:CreateInvalidation` del `BucketDeployment` de CDK (solo en despliegue).                     |
+| CORS       | Probado contra la API: un origen ajeno no recibe `access-control-allow-origin`; el dominio de CloudFront sí, con `GET, POST` y solo `content-type`.                                                                                                                                                                                                                                                 |
+| Secretos   | Ninguno en el árbol ni en el historial de git (URLs con contraseña, llaves de AWS, Gemini, Anthropic, Neon y llaves privadas). Todos en SSM; los scripts leen la URL directa de SSM o de la terminal.                                                                                                                                                                                               |
+| Throttling | Stage `$default` a 20 req/s con ráfaga de 50; `POST /ai/ask` además con 10/min por IP y 60/min global. **Riesgo conocido, aceptado:** `POST /orders` acepta hasta 500 platos por petición con el mismo límite de 20 req/s, así que un cliente podría pedir miles de platos por segundo. No se agrega _throttling_ por ruta en el reto (§13); en producción, AWS WAF con una regla de límite por IP. |
 
 ---
 
@@ -442,6 +442,22 @@ El gerente no técnico necesita respuestas rápidas en pleno evento ("¿qué se 
 | Verificaciones                                         | Todas OK: 200 `DELIVERED`, sin negativos, inventario cuadrado, DLQ vacías, outbox sin pendientes |
 
 E2E del mismo día: 3 platos en 7,6 s, verificaciones OK.
+
+**Logs y métricas de la prueba de carga** (CloudWatch Logs Insights sobre los grupos `FreeLunch*`, 14:51:30–14:56 UTC):
+
+| Consumidor | Invocaciones | Duración media / p95 / máx. | Arranques en frío | Memoria máx. (de 256 MB) |
+| ---------- | ------------ | --------------------------- | ----------------- | ------------------------ |
+| orders     | 677          | 31 / 59 / 1 016 ms          | 2                 | 116 MB                   |
+| dashboard  | 588          | 43 / 122 / 1 096 ms         | 2                 | 117 MB                   |
+| kitchen    | 187          | 122 / 534 / 1 301 ms        | 2                 | 117 MB                   |
+| warehouse  | 175          | 219 / 593 / 1 364 ms        | 2                 | 123 MB                   |
+| market     | 417          | 229 / 829 / 2 755 ms        | 5                 | 143 MB                   |
+
+- **0 logs `warn` o `error`, 0 _timeouts_** (`Task timed out` / `Runtime exited`), 0 errores y 0 throttles de Lambda.
+- market: 413 invocaciones con `ingredients purchased` y solo 4 con `nothing bought, retrying later` (backoff con `ChangeMessageVisibility`, ADR-11): los intentos en 0 casi siempre se resuelven con los reintentos rápidos dentro de la misma invocación.
+- Colas: el mensaje más viejo nunca pasó de 5 s (market) ni de 2 s en las demás; ninguna acumula backlog. Las cinco alarmas de DLQ siguen en `OK`.
+- Los máximos de ~1 s coinciden con los arranques en frío (los primeros mensajes del lote); los p95 caben con holgura en los timeouts (10 s, 30 s en market) y la memoria usa a lo sumo el 56 % de 256 MB.
+- **Diferencia con §9:** los campos `dbMs` y `marketMs` no se emiten en los logs; la duración por invocación sale de las líneas `REPORT` de Lambda, que alcanzan para este análisis. Agregarlos queda como mejora.
 
 **Sin ajustes de concurrencia.** El cuello de botella es la plaza (la mayor parte del tiempo los platos están en `BUYING`), no la base ni las colas: sin errores, sin throttles y sin mensajes en DLQ. Subir `maxConcurrency` de market por encima de 5 (ADR-13) bajaría el p95, pero la plaza solo se validó con 30 llamadas en paralelo y 33 s para 200 platos ya es aceptable.
 
@@ -621,7 +637,7 @@ Cada servicio separa **dominio** (reglas puras, testeables sin AWS) de **infraes
 ### Día 6 — Calidad
 
 - [x] E2E y prueba de carga (200 platos); ajustar concurrencia y tiempos: 200 platos en 33,1 s (p50 23,9 s, p95 32,4 s), todas las verificaciones OK y sin ajustes de concurrencia (§9.1)
-- [ ] Alarma de DLQ, revisión de logs y métricas
+- [x] Alarma de DLQ, revisión de logs y métricas: alarmas en `OK`; en la prueba de carga, 0 `warn`/`error`, 0 timeouts y colas sin backlog (§9.1)
 - [ ] Prueba de usuario con otra persona y correcciones de UX
 - [x] Revisión de seguridad (IAM, CORS, throttling, secretos), §8.1
 
@@ -642,13 +658,14 @@ Cada servicio separa **dominio** (reglas puras, testeables sin AWS) de **infraes
 
 ## 13. Riesgos
 
-| Riesgo                                             | Probabilidad | Impacto | Mitigación                                                                 |
-| -------------------------------------------------- | ------------ | ------- | -------------------------------------------------------------------------- |
-| Configuración de AWS/CDK consume tiempo            | Media        | Alto    | Despliegue de punta a punta el día 1                                       |
-| La plaza tiene límites o comportamiento inesperado | Media        | Alto    | Probarla el día 1; concurrencia máxima (ADR-13); backoff                   |
-| Costos inesperados en AWS                          | Baja         | Alto    | Alarma de presupuesto (AWS Budgets) el día 1; sin NAT ni recursos por hora |
-| La base "dormida" hace lenta la primera carga      | Alta         | Bajo    | Aceptado; documentado; "despertar" antes de la demo                        |
-| El alcance de la IA crece demasiado                | Media        | Medio   | Tools acotadas; MCP solo como bonus                                        |
+| Riesgo                                              | Probabilidad | Impacto | Mitigación                                                                                                                                                                                                                                                                                     |
+| --------------------------------------------------- | ------------ | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Configuración de AWS/CDK consume tiempo             | Media        | Alto    | Despliegue de punta a punta el día 1                                                                                                                                                                                                                                                           |
+| La plaza tiene límites o comportamiento inesperado  | Media        | Alto    | Probarla el día 1; concurrencia máxima (ADR-13); backoff                                                                                                                                                                                                                                       |
+| Costos inesperados en AWS                           | Baja         | Alto    | Alarma de presupuesto (AWS Budgets) el día 1; sin NAT ni recursos por hora                                                                                                                                                                                                                     |
+| La base "dormida" hace lenta la primera carga       | Alta         | Bajo    | Aceptado; documentado; "despertar" antes de la demo                                                                                                                                                                                                                                            |
+| El alcance de la IA crece demasiado                 | Media        | Medio   | Tools acotadas; MCP solo como bonus                                                                                                                                                                                                                                                            |
+| Abuso de `POST /orders` (riesgo conocido, aceptado) | Baja         | Medio   | Hoy: `quantity` ≤ 500, throttling del stage (20 req/s, ráfaga 50) y market con concurrencia máxima de 5, que protege a la plaza aunque lleguen miles de platos. En producción: AWS WAF delante de la API con una regla _rate-based_ por IP (p. ej. 10 pedidos cada 5 min) y autenticación (§8) |
 
 ---
 
