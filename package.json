@@ -28,7 +28,8 @@
     "build:web": "node scripts/build-web.mjs",
     "e2e": "node scripts/e2e.mjs",
     "load-test": "node scripts/load-test.mjs",
-    "test:integration": "node scripts/test-integration.mjs"
+    "test:integration": "node scripts/test-integration.mjs",
+    "db:reset-data": "node scripts/db-reset-data.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
