@@ -7,5 +7,7 @@ export default defineConfig({
       "infra/test/**/*.test.ts",
       "web/test/**/*.test.ts",
     ],
+    // Necesitan PostgreSQL real: `npm run test:integration` (vitest.integration.config.ts).
+    exclude: ["**/node_modules/**", "**/test/integration/**"],
   },
 });

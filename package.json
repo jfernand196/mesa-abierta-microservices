@@ -25,7 +25,10 @@
     "db:set-passwords": "node scripts/db-set-role-passwords.mjs",
     "cdk": "npm exec -w infra -- cdk",
     "lockfile:check": "node scripts/check-lockfile.mjs",
-    "build:web": "node scripts/build-web.mjs"
+    "build:web": "node scripts/build-web.mjs",
+    "e2e": "node scripts/e2e.mjs",
+    "load-test": "node scripts/load-test.mjs",
+    "test:integration": "node scripts/test-integration.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
