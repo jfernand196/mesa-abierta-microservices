@@ -7,6 +7,7 @@ import {
   type ToolCall,
   type ToolOutcome,
 } from "../../domain/llm";
+import { ANSWER_SCHEMA } from "../../domain/answer";
 import type { ToolSpec } from "../../domain/tools";
 
 /**
@@ -191,6 +192,11 @@ export function createGeminiClient({ apiKey, pool, fetchFn = fetch }: GeminiOpti
       const base = {
         systemInstruction: { parts: [{ text: start.system }] },
         tools: [{ functionDeclarations: declarations(start.tools) }],
+        // Structured outputs, como en Claude: sin esto Gemini responde texto libre y sin tabla.
+        generationConfig: {
+          responseMimeType: "application/json",
+          responseJsonSchema: ANSWER_SCHEMA,
+        },
       };
       let lastModel: string | undefined;
 

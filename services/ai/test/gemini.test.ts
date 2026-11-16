@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { ANSWER_SCHEMA } from "../src/domain/answer";
 import { LlmBusyError } from "../src/domain/llm";
 import { TOOL_SPECS } from "../src/domain/tools";
 import {
@@ -52,5 +53,16 @@ describe("cliente de Gemini con modelos de respaldo", () => {
 
     const exhausted = setup([quota, quota]);
     await expect(exhausted.ask()).rejects.toThrow(LlmBusyError);
+  });
+
+  it("pide la respuesta final con el schema de { text, table }", async () => {
+    const { ask, fetchFn } = setup([]);
+
+    await ask();
+
+    const [, init] = fetchFn.mock.calls[0] as unknown as [string, RequestInit];
+    expect(JSON.parse(init.body as string)).toMatchObject({
+      generationConfig: { responseMimeType: "application/json", responseJsonSchema: ANSWER_SCHEMA },
+    });
   });
 });
