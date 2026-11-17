@@ -3,18 +3,18 @@ import {
   jsonResponse,
   logger,
   type ConfirmDraftResponse,
-  type CreateOrdersResponse,
 } from "@alegra-free-lunch/shared";
 import type { APIGatewayProxyEventV2, APIGatewayProxyStructuredResultV2 } from "aws-lambda";
 import { isUuid } from "../domain/ask-request";
 import type { ConfirmOutcome } from "../domain/draft";
 import { readAiRuntime } from "../infra/runtime";
+import type { CreatedBatch } from "../infra/services-api";
 
 export interface ConfirmDraftDeps {
   confirm: (id: string, now: Date) => Promise<ConfirmOutcome>;
   revert: (id: string) => Promise<void>;
   attachBatch: (id: string, batchId: string) => Promise<void>;
-  createOrders: (quantity: number) => Promise<CreateOrdersResponse>;
+  createOrders: (quantity: number) => Promise<CreatedBatch>;
   now: () => Date;
 }
 
@@ -46,7 +46,7 @@ export function createConfirmDraftHandler(deps: ConfirmDraftDeps) {
     if (outcome.kind !== "confirmed") return FAILURES[outcome.kind]();
 
     const { dishes } = outcome.draft;
-    let created: CreateOrdersResponse;
+    let created: CreatedBatch;
     try {
       created = await deps.createOrders(dishes);
     } catch (error) {

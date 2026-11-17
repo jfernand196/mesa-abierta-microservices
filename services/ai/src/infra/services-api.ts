@@ -11,6 +11,9 @@ import {
 /** Tiempo máximo de cada llamada a otro servicio: el agente tiene ~24 s en total. */
 const REQUEST_TIMEOUT_MS = 5_000;
 
+/** Lo único que el agente usa de `POST /orders`: el lote creado. */
+export type CreatedBatch = Pick<CreateOrdersResponse, "batchId">;
+
 export class ServiceApiError extends Error {}
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -85,7 +88,7 @@ export function createServicesApi(baseUrl: string, fetchFn: typeof fetch = fetch
     },
     purchases: async () => listOf(await call("/purchases?limit=100"), "purchases", isPurchase),
     recipes: async () => listOf(await call("/recipes"), "recipes", isRecipe),
-    createOrders: async (quantity: number): Promise<CreateOrdersResponse> => {
+    createOrders: async (quantity: number): Promise<CreatedBatch> => {
       const body = await call("/orders", {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -94,7 +97,7 @@ export function createServicesApi(baseUrl: string, fetchFn: typeof fetch = fetch
       if (!isRecord(body) || typeof body.batchId !== "string") {
         throw new ServiceApiError("Respuesta inesperada de POST /orders");
       }
-      return body as unknown as CreateOrdersResponse;
+      return { batchId: body.batchId };
     },
   };
 }
