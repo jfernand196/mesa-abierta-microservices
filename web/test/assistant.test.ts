@@ -1,6 +1,13 @@
 import { AI_LIMITS } from "@alegra-free-lunch/shared/api";
 import { describe, expect, it } from "vitest";
-import { csvFilename, historyOf, tableColumns, type ChatMessage } from "../src/lib/assistant";
+import {
+  csvFilename,
+  historyOf,
+  remainingSuggestions,
+  SUGGESTIONS,
+  tableColumns,
+  type ChatMessage,
+} from "../src/lib/assistant";
 import { toCsv } from "../src/lib/csv";
 
 describe("asistente", () => {
@@ -29,5 +36,13 @@ describe("asistente", () => {
 
     expect(history).toHaveLength(AI_LIMITS.historyMaxTurns);
     expect(history.every((t) => t.text.length === AI_LIMITS.historyTurnMaxLength)).toBe(true);
+  });
+
+  it("sugiere siempre las preguntas que aún no se han hecho", () => {
+    const first = SUGGESTIONS[0] as string;
+    const asked: ChatMessage[] = [{ id: "1", role: "user", text: `  ${first.toUpperCase()} ` }];
+
+    expect(remainingSuggestions([])).toEqual(SUGGESTIONS);
+    expect(remainingSuggestions(asked)).toEqual(SUGGESTIONS.slice(1));
   });
 });

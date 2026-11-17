@@ -14,6 +14,14 @@ export const SUGGESTIONS = [
   "Pide 2 platos",
 ];
 
+const sameQuestion = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/** Sugerencias que el gerente aún no ha preguntado en esta conversación. */
+export function remainingSuggestions(messages: readonly ChatMessage[]): string[] {
+  const asked = messages.filter((m) => m.role === "user");
+  return SUGGESTIONS.filter((s) => !asked.some((m) => sameQuestion(m.text, s)));
+}
+
 export interface ChatMessage {
   id: string;
   role: "user" | "assistant";

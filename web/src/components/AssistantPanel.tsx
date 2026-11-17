@@ -8,7 +8,7 @@ import {
   csvFilename,
   historyOf,
   isExpired,
-  SUGGESTIONS,
+  remainingSuggestions,
   tableColumns,
   type ChatMessage,
 } from "../lib/assistant";
@@ -97,7 +97,7 @@ function DraftCard({ message, onConfirm }: DraftCardProps) {
   );
 }
 
-function EmptyChat({ onPick }: { onPick: (question: string) => void }) {
+function EmptyChat() {
   return (
     <div className="grid gap-3 py-6 text-center">
       <Sparkles className="mx-auto size-8 text-brand-700" aria-hidden="true" />
@@ -105,13 +105,35 @@ function EmptyChat({ onPick }: { onPick: (question: string) => void }) {
         Pregúntame por el inventario, las órdenes, las compras o las recetas. También puedo preparar
         un pedido para que lo confirmes.
       </p>
-      <div className="grid gap-2">
-        {SUGGESTIONS.map((question) => (
-          <Button key={question} variant="secondary" onClick={() => onPick(question)}>
-            {question}
-          </Button>
-        ))}
-      </div>
+    </div>
+  );
+}
+
+interface SuggestionsProps {
+  questions: string[];
+  disabled: boolean;
+  onPick: (question: string) => void;
+}
+
+/** Fila de preguntas sugeridas sobre el campo de texto; en celular se desliza de lado. */
+function Suggestions({ questions, disabled, onPick }: SuggestionsProps) {
+  if (questions.length === 0) return null;
+  return (
+    <div
+      className="flex gap-2 overflow-x-auto border-t border-gray-200 px-3 pt-3"
+      aria-label="Preguntas sugeridas"
+    >
+      {questions.map((question) => (
+        <Button
+          key={question}
+          variant="secondary"
+          disabled={disabled}
+          onClick={() => onPick(question)}
+          className="min-h-9 shrink-0 px-3"
+        >
+          {question}
+        </Button>
+      ))}
     </div>
   );
 }
@@ -209,7 +231,7 @@ export function AssistantPanel({ open, onOpenChange, onOrdered }: AssistantPanel
             className="grid flex-1 content-start gap-3 overflow-y-auto px-4 py-4"
             aria-live="polite"
           >
-            {messages.length === 0 ? <EmptyChat onPick={(q) => void ask(q)} /> : null}
+            {messages.length === 0 ? <EmptyChat /> : null}
             {messages.map((message) => (
               <Bubble key={message.id} message={message} onConfirm={confirm} />
             ))}
@@ -217,7 +239,12 @@ export function AssistantPanel({ open, onOpenChange, onOrdered }: AssistantPanel
             <div ref={endRef} />
           </div>
 
-          <form onSubmit={submit} className="flex gap-2 border-t border-gray-200 p-3">
+          <Suggestions
+            questions={remainingSuggestions(messages)}
+            disabled={thinking}
+            onPick={(q) => void ask(q)}
+          />
+          <form onSubmit={submit} className="flex gap-2 p-3">
             <input
               value={question}
               onChange={(e) => setQuestion(e.target.value)}
