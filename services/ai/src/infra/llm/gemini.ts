@@ -13,8 +13,9 @@ import type { ToolSpec } from "../../domain/tools";
 /**
  * Modelos del plan gratuito de Gemini, en orden de preferencia: Flash-Lite, que el 16 de noviembre
  * respondió en 1 a 3 s, y Flash de respaldo, que se colgó dos veces en el paso final. Verificados
- * el 15 de noviembre de 2026 en la página de precios de Google AI Studio y con la key del proyecto: gemini-3.8-flash y gemini-3.6-flash también son gratuitos, pero no
- * respondieron en 30 s, más que el límite del agente. Se cambian con GEMINI_MODELS (ADR-16).
+ * el 15 de noviembre de 2026 en la página de precios de Google AI Studio y con la key del
+ * proyecto: gemini-3.8-flash y gemini-3.6-flash también son gratuitos, pero no respondieron en
+ * 30 s, más que el límite del agente. Se cambian con GEMINI_MODELS (ADR-16).
  */
 export const DEFAULT_GEMINI_MODELS = ["gemini-3.5-flash-lite", "gemini-3-flash-preview"];
 /** Un modelo que respondió 429 no se vuelve a intentar durante este tiempo. */
