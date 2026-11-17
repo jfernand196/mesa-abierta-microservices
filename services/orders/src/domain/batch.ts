@@ -1,4 +1,4 @@
-import { MAX_BATCH_QUANTITY, type DomainEvent } from "@alegra-free-lunch/shared";
+import { createEvent, MAX_BATCH_QUANTITY, type DomainEvent } from "@alegra-free-lunch/shared";
 
 export { MAX_BATCH_QUANTITY };
 
@@ -28,14 +28,8 @@ export interface NewBatch {
 export function newBatch(quantity: number, newId: () => string, now: Date): NewBatch {
   const batchId = newId();
   const orderIds = Array.from({ length: quantity }, () => newId());
-  const occurredAt = now.toISOString();
-  const events: DomainEvent[] = orderIds.map((orderId) => ({
-    eventId: newId(),
-    type: "order.created",
-    version: 1,
-    occurredAt,
-    correlationId: orderId,
-    payload: { orderId, batchId },
-  }));
+  const events = orderIds.map((orderId) =>
+    createEvent("order.created", { orderId, batchId }, { newId, now }),
+  );
   return { batchId, orderIds, events };
 }
