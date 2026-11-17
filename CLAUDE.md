@@ -23,7 +23,7 @@ Convenciones técnicas del proyecto. El diseño completo y las decisiones están
 - Ejecuta siempre los comandos desde la raíz del repo.
 - Corre `npm run check:fast` (lockfile, formato, lint, typecheck y tests unitarios, sin los de CDK) antes de cada commit. `npm run check` (todo, con los tests de CDK) lo corre la CI; no lo corras en local antes de un deploy: haz push, saca el `cdk diff` mientras la CI corre y despliega solo si la CI del último commit está en verde.
 - Código nuevo: escribe solo el test del caso normal y el del caso borde más importante; el resto de la cobertura queda para el día 6.
-- Commits pequeños con conventional commits (`feat:`, `fix:`, `chore:`, `docs:`, `test:`, `ci:`).
+- Commits pequeños con conventional commits (`feat:`, `fix:`, `refactor:`, `chore:`, `docs:`, `test:`, `ci:`).
 - Dependencias con `npm install`, nunca editando `package.json` a mano.
 - Después de cualquier cambio de dependencias, corre `npm run lockfile:check` antes del commit. npm en Windows poda del lockfile dependencias de otras plataformas y `npm ci` falla en CI (Linux); si falla, regenera borrando `node_modules` y `package-lock.json` y corriendo `npm install`.
 - Cada servicio separa `src/domain` (reglas puras, sin AWS) de `src/infra` (SQS, SNS, PostgreSQL); los handlers van en `src/handlers` y los tests en `test/`.
