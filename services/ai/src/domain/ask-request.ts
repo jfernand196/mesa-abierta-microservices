@@ -1,4 +1,10 @@
-import { AI_LIMITS, type AiTurn, type AskRequest } from "@alegra-free-lunch/shared";
+import {
+  AI_LIMITS,
+  isRecord,
+  isUuid,
+  type AiTurn,
+  type AskRequest,
+} from "@alegra-free-lunch/shared";
 
 export type ValidAskRequest = Required<AskRequest>;
 
@@ -6,14 +12,6 @@ export interface InvalidRequest {
   error: string;
   field: string;
 }
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-export const isUuid = (value: unknown): value is string =>
-  typeof value === "string" && UUID.test(value);
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 
 const isValidTurn = (turn: unknown): turn is AiTurn =>
   isRecord(turn) &&

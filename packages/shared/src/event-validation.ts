@@ -1,20 +1,16 @@
 import { EVENT_TYPES, type DomainEvent, type EventType } from "./events";
+import { isRecord, isUuid } from "./guards";
 import { isIngredient } from "./ingredients";
 
 /** `null` si el valor es válido; si no, el campo que falla. */
 type Check = (value: unknown, path: string) => string | null;
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 
 const check =
   (valid: (value: unknown) => boolean): Check =>
   (value, path) =>
     valid(value) ? null : path;
 
-const uuid = check((v) => typeof v === "string" && UUID.test(v));
+const uuid = check(isUuid);
 const text = check((v) => typeof v === "string" && v.trim().length > 0);
 const isoDate = check((v) => typeof v === "string" && !Number.isNaN(Date.parse(v)));
 const positiveInt = check((v) => Number.isInteger(v) && (v as number) > 0);

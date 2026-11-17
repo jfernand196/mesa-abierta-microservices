@@ -1,4 +1,9 @@
-import { createEvent, MAX_BATCH_QUANTITY, type DomainEvent } from "@alegra-free-lunch/shared";
+import {
+  createEvent,
+  isBatchQuantity,
+  MAX_BATCH_QUANTITY,
+  type DomainEvent,
+} from "@alegra-free-lunch/shared";
 
 export { MAX_BATCH_QUANTITY };
 
@@ -13,8 +18,7 @@ export function parseBatchQuantity(body: string | undefined): number | null {
   }
   if (typeof parsed !== "object" || parsed === null) return null;
   const { quantity } = parsed as { quantity?: unknown };
-  if (typeof quantity !== "number" || !Number.isInteger(quantity)) return null;
-  return quantity >= 1 && quantity <= MAX_BATCH_QUANTITY ? quantity : null;
+  return isBatchQuantity(quantity) ? quantity : null;
 }
 
 export interface NewBatch {

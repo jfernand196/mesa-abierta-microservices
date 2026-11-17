@@ -1,5 +1,6 @@
 import {
   INGREDIENTS,
+  isBatchQuantity,
   isIngredient,
   type DashboardStock,
   type OrderDraft,
@@ -7,7 +8,6 @@ import {
   type Purchase,
   type Recipe,
 } from "@alegra-free-lunch/shared";
-import { isValidDishes } from "./draft";
 
 /**
  * Lo que las tools pueden consultar o crear. Las lecturas van por las APIs HTTP de los servicios,
@@ -176,7 +176,7 @@ export async function runTool(
     case "get_recipes":
       return { recipes: await ports.recipes() };
     case "propose_order": {
-      if (!isValidDishes(input.dishes))
+      if (!isBatchQuantity(input.dishes))
         throw new ToolInputError("dishes debe ser un entero de 1 a 500");
       const draft = await ports.createDraft(input.dishes);
       return {

@@ -1,5 +1,6 @@
 import {
   isIngredient,
+  isRecord,
   ORDER_STATUSES,
   type CreateOrdersResponse,
   type DashboardStock,
@@ -15,9 +16,6 @@ const REQUEST_TIMEOUT_MS = 5_000;
 export type CreatedBatch = Pick<CreateOrdersResponse, "batchId">;
 
 export class ServiceApiError extends Error {}
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 
 function listOf<T>(body: unknown, key: string, isItem: (item: unknown) => item is T): T[] {
   const list = isRecord(body) ? body[key] : undefined;

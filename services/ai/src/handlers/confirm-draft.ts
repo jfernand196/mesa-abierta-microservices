@@ -1,11 +1,11 @@
 import {
   errorResponse,
+  isUuid,
   jsonResponse,
   logger,
   type ConfirmDraftResponse,
 } from "@alegra-free-lunch/shared";
 import type { APIGatewayProxyEventV2, APIGatewayProxyStructuredResultV2 } from "aws-lambda";
-import { isUuid } from "../domain/ask-request";
 import type { ConfirmOutcome } from "../domain/draft";
 import { readAiRuntime } from "../infra/runtime";
 import type { CreatedBatch } from "../infra/services-api";

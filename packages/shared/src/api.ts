@@ -19,6 +19,10 @@ export type OrderStatus = (typeof ORDER_STATUSES)[number];
 /** Máximo de platos por `POST /orders`. */
 export const MAX_BATCH_QUANTITY = 500;
 
+/** Entero de 1 a `MAX_BATCH_QUANTITY`: la cantidad de platos de un pedido. */
+export const isBatchQuantity = (value: unknown): value is number =>
+  Number.isInteger(value) && (value as number) >= 1 && (value as number) <= MAX_BATCH_QUANTITY;
+
 /** `POST /orders` → 202. */
 export interface CreateOrdersResponse {
   batchId: string;

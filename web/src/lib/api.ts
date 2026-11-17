@@ -1,5 +1,5 @@
 import {
-  MAX_BATCH_QUANTITY,
+  isBatchQuantity,
   type AskRequest,
   type AskResponse,
   type ConfirmDraftResponse,
@@ -35,7 +35,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 export function parseQuantity(raw: string): number | null {
   if (!/^\d+$/.test(raw.trim())) return null;
   const quantity = Number(raw);
-  return quantity >= 1 && quantity <= MAX_BATCH_QUANTITY ? quantity : null;
+  return isBatchQuantity(quantity) ? quantity : null;
 }
 
 /** Los historiales traen lo más reciente que permite cada endpoint (máximo 100). */

@@ -1,4 +1,4 @@
-import { MAX_BATCH_QUANTITY, type OrderDraft } from "@alegra-free-lunch/shared";
+import type { OrderDraft } from "@alegra-free-lunch/shared";
 
 /** Los borradores vencen a los 15 minutos (ADR-15). */
 export const DRAFT_TTL_SECONDS = 15 * 60;
@@ -22,9 +22,6 @@ export type ConfirmOutcome =
   | { kind: "not_found" }
   | { kind: "expired" }
   | { kind: "already_confirmed" };
-
-export const isValidDishes = (value: unknown): value is number =>
-  Number.isInteger(value) && (value as number) >= 1 && (value as number) <= MAX_BATCH_QUANTITY;
 
 export function newDraft(
   dishes: number,
