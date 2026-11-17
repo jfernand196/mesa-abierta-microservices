@@ -123,3 +123,12 @@ export function createSweepHandler(runtime: ServiceRuntime & { publish: PublishE
     return { published };
   };
 }
+
+/** Handler de `sweep-outbox` de un servicio: falla al invocarse si el entorno no trae el topic. */
+export function createServiceSweepHandler(runtime: ServiceRuntime) {
+  return async (): Promise<{ published: number }> => {
+    const { publish } = runtime;
+    if (!publish) throw new Error(`Falta EVENTS_TOPIC_ARN: ${runtime.service} no puede publicar`);
+    return createSweepHandler({ ...runtime, publish })();
+  };
+}

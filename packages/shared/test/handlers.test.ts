@@ -3,6 +3,7 @@ import type { PGlite } from "@electric-sql/pglite";
 import type { SQSEvent } from "aws-lambda";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  createServiceSweepHandler,
   createSqsConsumer,
   createSweepHandler,
   withSweep,
@@ -164,6 +165,22 @@ describe("createSweepHandler", () => {
     const publish = vi.fn<PublishEvents>().mockRejectedValue(new Error("SNS no disponible"));
     await expect(createSweepHandler({ ...runtime(), publish })()).rejects.toThrow(
       "SNS no disponible",
+    );
+  });
+});
+
+describe("createServiceSweepHandler", () => {
+  it("barre el outbox del servicio con su publicador", async () => {
+    await seed(3);
+    const publish = vi.fn<PublishEvents>().mockResolvedValue();
+    await expect(createServiceSweepHandler({ ...runtime(), publish })()).resolves.toEqual({
+      published: 3,
+    });
+  });
+
+  it("falla al invocarse si el servicio no tiene topic", async () => {
+    await expect(createServiceSweepHandler(runtime())()).rejects.toThrow(
+      "Falta EVENTS_TOPIC_ARN: orders no puede publicar",
     );
   });
 });
