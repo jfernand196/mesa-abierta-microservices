@@ -715,8 +715,8 @@ Uso asistentes de IA (Claude) como parte del flujo de trabajo: investigación de
 
 ## 15. Checklist de entregables
 
-- [ ] URL de la aplicación desplegada
-- [ ] URL del repositorio privado (con `scouting@alegra.com` como colaborador)
-- [ ] `docs/PLANNING.md`
-- [ ] Anexo: `docs/AI.md`
-- [ ] Enviado por el formulario del correo inicial
+- [x] URL de la aplicación desplegada
+- [x] URL del repositorio privado (con `scouting@alegra.com` como colaborador)
+- [x] `docs/PLANNING.md`
+- [x] Anexo: `docs/AI.md`
+- [x] Enviado por el formulario del correo inicial
