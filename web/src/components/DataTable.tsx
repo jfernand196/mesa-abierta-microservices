@@ -21,6 +21,8 @@ interface DataTableProps<T> {
   note?: string;
   /** Texto con el que arranca el filtro (p. ej. un estado); el gerente lo puede borrar. */
   initialQuery?: string;
+  /** Texto sobre la tabla, calculado con las filas que deja el filtro. */
+  summary?: (rows: T[]) => string;
 }
 
 interface PagerProps {
@@ -119,6 +121,7 @@ export function DataTable<T>({
   empty,
   note,
   initialQuery = "",
+  summary,
 }: DataTableProps<T>) {
   const [query, setQuery] = useState(initialQuery);
   const [page, setPage] = useState(1);
@@ -144,6 +147,9 @@ export function DataTable<T>({
   } else {
     body = (
       <>
+        {summary && (
+          <p className="text-sm font-medium text-gray-700 tabular-nums">{summary(filtered)}</p>
+        )}
         <Rows rows={current.rows} columns={columns} rowKey={rowKey} />
         <Pager page={current} {...(note ? { note } : {})} onPage={setPage} />
       </>

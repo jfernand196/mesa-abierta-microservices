@@ -34,9 +34,24 @@ const dateTimeFormat = new Intl.DateTimeFormat("es-CO", {
   timeStyle: "medium",
 });
 
+const hourMinuteFormat = new Intl.DateTimeFormat("es-CO", {
+  timeZone: "America/Bogota",
+  hour: "numeric",
+  minute: "2-digit",
+});
+// "en-CA" da AAAA-MM-DD: sirve para saber si dos instantes son del mismo día en Bogotá.
+const dayFormat = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Bogota" });
+
 export const formatTime = (iso: string) => timeFormat.format(new Date(iso));
 export const formatDateTime = (iso: string | null) =>
   iso ? dateTimeFormat.format(new Date(iso)) : "—";
+/** Para la pantalla: si la fecha es de hoy, solo la hora sin segundos; si no, la completa. */
+export function formatWhen(iso: string, now: number = Date.now()): string {
+  const date = new Date(iso);
+  return dayFormat.format(date) === dayFormat.format(now)
+    ? hourMinuteFormat.format(date)
+    : dateTimeFormat.format(date);
+}
 export const formatNumber = (value: number) => value.toLocaleString("es-CO");
 
 /** Id corto para mostrar a una persona; el completo va en el CSV y en el `title`. */

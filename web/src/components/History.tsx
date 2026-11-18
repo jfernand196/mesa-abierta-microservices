@@ -1,7 +1,9 @@
 import type { Order, Purchase, Recipe } from "@alegra-free-lunch/shared/api";
 import { useResource, type HistoryTab, type OrdersFilter, type Resource } from "../hooks";
 import { api } from "../lib/api";
-import { formatDateTime, INGREDIENT_LABELS, shortId, STATUS_LABELS } from "../labels";
+import { formatDateTime, formatWhen, INGREDIENT_LABELS, shortId, STATUS_LABELS } from "../labels";
+import { ordersSummary, purchasesSummary, deliveryMs } from "../lib/summary";
+import { formatDuration } from "../lib/time";
 import { DataTable, type TableColumn } from "./DataTable";
 import { EmptyState } from "./EmptyState";
 import { StatusBadge } from "./StatusBadge";
@@ -11,7 +13,13 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "./ui/tabs";
 const NOTE = "últimos 100";
 
 const purchaseColumns: TableColumn<Purchase>[] = [
-  { key: "createdAt", header: "Fecha", value: (p) => formatDateTime(p.createdAt) },
+  {
+    key: "createdAt",
+    header: "Fecha",
+    // El CSV y el filtro usan la fecha completa; la pantalla, la hora si es de hoy.
+    value: (p) => formatDateTime(p.createdAt),
+    render: (p) => formatWhen(p.createdAt),
+  },
   { key: "ingredient", header: "Ingrediente", value: (p) => INGREDIENT_LABELS[p.ingredient] },
   { key: "requested", header: "Pedido", value: (p) => p.requested },
   { key: "quantitySold", header: "Vendido", value: (p) => p.quantitySold },
@@ -32,15 +40,27 @@ const purchaseColumns: TableColumn<Purchase>[] = [
 
 function orderColumns(recipeNames: Map<string, string>): TableColumn<Order>[] {
   return [
-    { key: "createdAt", header: "Pedido", value: (o) => formatDateTime(o.createdAt) },
-    { key: "id", header: "Orden", value: (o) => o.id, render: (o) => shortId(o.id) },
+    {
+      key: "createdAt",
+      header: "Pedido el",
+      value: (o) => formatDateTime(o.createdAt),
+      render: (o) => formatWhen(o.createdAt),
+    },
+    { key: "id", header: "N.º", value: (o) => o.id, render: (o) => shortId(o.id) },
     { key: "status", header: "Estado", value: (o) => STATUS_LABELS[o.status] },
     {
       key: "recipe",
       header: "Receta",
       value: (o) => (o.recipeId ? (recipeNames.get(o.recipeId) ?? o.recipeId) : "—"),
     },
-    { key: "deliveredAt", header: "Entregado", value: (o) => formatDateTime(o.deliveredAt) },
+    {
+      key: "time",
+      header: "Tiempo",
+      value: (o) => {
+        const ms = deliveryMs(o);
+        return ms === null ? "—" : formatDuration(ms);
+      },
+    },
   ];
 }
 
@@ -62,6 +82,7 @@ function PurchasesTab() {
       rowKey={(p) => p.id}
       filename="compras.csv"
       note={NOTE}
+      summary={purchasesSummary}
       empty={
         <EmptyState message="Aún no hay compras. La plaza de mercado compra cuando a la bodega le falta un ingrediente." />
       }
@@ -85,6 +106,7 @@ function OrdersTab({
       rowKey={(o) => o.id}
       filename="pedidos.csv"
       note={NOTE}
+      summary={ordersSummary}
       {...(initialQuery ? { initialQuery } : {})}
       empty={
         <EmptyState
