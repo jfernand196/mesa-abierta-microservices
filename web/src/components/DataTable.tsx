@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, Download, RefreshCw, Search } from "lucide-react";
+import { ChevronLeft, ChevronRight, Download, Search } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import type { Resource } from "../hooks";
 import { downloadCsv, toCsv } from "../lib/csv";
@@ -81,12 +81,10 @@ function Rows<T>({ rows, columns, rowKey }: RowsProps<T>) {
 interface ToolbarProps {
   query: string;
   onQuery: (query: string) => void;
-  loading: boolean;
-  onReload: () => void;
   onExport?: () => void;
 }
 
-function Toolbar({ query, onQuery, loading, onReload, onExport }: ToolbarProps) {
+function Toolbar({ query, onQuery, onExport }: ToolbarProps) {
   return (
     <div className="flex flex-wrap gap-2">
       <label className="relative min-w-48 flex-1">
@@ -103,9 +101,6 @@ function Toolbar({ query, onQuery, loading, onReload, onExport }: ToolbarProps) 
           className="min-h-11 w-full rounded-lg border border-gray-300 pr-3 pl-9 text-sm"
         />
       </label>
-      <Button onClick={onReload} disabled={loading}>
-        <RefreshCw aria-hidden="true" className={loading ? "animate-spin" : ""} /> Actualizar
-      </Button>
       <Button disabled={!onExport} onClick={onExport}>
         <Download aria-hidden="true" /> Exportar CSV
       </Button>
@@ -160,8 +155,6 @@ export function DataTable<T>({
           setQuery(q);
           setPage(1);
         }}
-        loading={resource.loading}
-        onReload={resource.reload}
         {...(filtered.length > 0
           ? { onExport: () => downloadCsv(filename, toCsv(filtered, columns)) }
           : {})}

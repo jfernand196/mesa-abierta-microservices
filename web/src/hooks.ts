@@ -13,13 +13,15 @@ export interface DashboardState {
   data?: DashboardView;
   /** Último error; los datos anteriores se siguen mostrando mientras se reintenta. */
   error?: string;
+  /** Hora (ms) de la última consulta que salió bien. */
+  updatedAt?: number;
 }
 
 export function useDashboard() {
   const [state, setState] = useState<DashboardState>({});
   const load = useRef(async () => {
     try {
-      setState({ data: await api.dashboard() });
+      setState({ data: await api.dashboard(), updatedAt: Date.now() });
     } catch (error) {
       setState((prev) => ({ ...prev, error: errorMessage(error) }));
     }
@@ -34,13 +36,11 @@ export interface Resource<T> {
   data?: T;
   error?: string;
   loading: boolean;
-  reload: () => void;
 }
 
-/** Carga puntual (historiales y recetas): al montar y cuando se pide recargar. */
+/** Carga puntual (historiales y recetas): al montar. */
 export function useResource<T>(loader: () => Promise<T>): Resource<T> {
-  const [state, setState] = useState<Omit<Resource<T>, "reload">>({ loading: true });
-  const [version, setVersion] = useState(0);
+  const [state, setState] = useState<Resource<T>>({ loading: true });
   const loaderRef = useRef(loader);
 
   useEffect(() => {
@@ -53,11 +53,6 @@ export function useResource<T>(loader: () => Promise<T>): Resource<T> {
     return () => {
       active = false;
     };
-  }, [version]);
-
-  const reload = useCallback(() => {
-    setState((prev) => ({ ...prev, loading: true }));
-    setVersion((v) => v + 1);
   }, []);
-  return { ...state, reload };
+  return state;
 }

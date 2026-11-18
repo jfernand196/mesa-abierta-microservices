@@ -54,7 +54,7 @@ const recipeColumns: TableColumn<Recipe>[] = [
   },
 ];
 
-function PurchasesTab({ onStart }: { onStart: () => void }) {
+function PurchasesTab() {
   return (
     <DataTable
       resource={useResource(api.purchases)}
@@ -63,11 +63,7 @@ function PurchasesTab({ onStart }: { onStart: () => void }) {
       filename="compras.csv"
       note={NOTE}
       empty={
-        <EmptyState
-          message="Aún no hay compras. La plaza de mercado compra cuando a la bodega le falta un ingrediente."
-          actionLabel="Pedir platos"
-          onAction={onStart}
-        />
+        <EmptyState message="Aún no hay compras. La plaza de mercado compra cuando a la bodega le falta un ingrediente." />
       }
     />
   );
@@ -118,7 +114,7 @@ export function History({ recipes, recipeNames, onStart }: HistoryProps) {
           <TabsTrigger value="recipes">Recetas</TabsTrigger>
         </TabsList>
         <TabsContent value="purchases">
-          <PurchasesTab onStart={onStart} />
+          <PurchasesTab />
         </TabsContent>
         <TabsContent value="orders">
           <OrdersTab recipeNames={recipeNames} onStart={onStart} />

@@ -7,16 +7,22 @@ import { StatusBadge } from "./StatusBadge";
 /** Escala mínima de las barras: el stock inicial del enunciado (5). */
 const MIN_SCALE = 5;
 
-const FILL: Record<StockLevel, string> = { ok: "bg-ok-600", low: "bg-low-700", out: "bg-out-600" };
-const LABEL: Record<StockLevel, string> = { ok: "Con stock", low: "Poco stock", out: "Agotado" };
+const FILL: Record<StockLevel, string> = {
+  ok: "bg-gray-500",
+  low: "bg-low-700",
+  out: "bg-out-600",
+};
+/** Solo se etiqueta lo que pide atención: con stock suficiente no hay etiqueta. */
+const LABEL: Partial<Record<StockLevel, string>> = { low: "Poco stock", out: "Agotado" };
 
-/** Inventario en barras: verde con stock, ámbar poco stock, rojo agotado (con ícono y texto). */
+/** Inventario en barras: neutras con stock; ámbar con poco stock y rojo agotado, con ícono y texto. */
 export function Inventory({ inventory }: { inventory: DashboardStock[] }) {
   const scale = Math.max(MIN_SCALE, ...inventory.map((i) => i.quantity));
   return (
     <ul className="grid gap-x-10 gap-y-3 lg:grid-cols-2">
       {inventory.map(({ ingredient, quantity }) => {
         const level = stockLevel(quantity);
+        const label = LABEL[level];
         return (
           // Celular: nombre, cantidad y estado arriba, y la barra a todo el ancho debajo.
           // Desde sm, todo en una fila con espacio para "Salsa de tomate".
@@ -38,9 +44,7 @@ export function Inventory({ inventory }: { inventory: DashboardStock[] }) {
               />
             </span>
             <span className="text-right font-semibold tabular-nums">{formatNumber(quantity)}</span>
-            <span>
-              <StatusBadge level={level}>{LABEL[level]}</StatusBadge>
-            </span>
+            <span>{label ? <StatusBadge level={level}>{label}</StatusBadge> : null}</span>
           </li>
         );
       })}

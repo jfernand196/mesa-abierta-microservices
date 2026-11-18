@@ -13,6 +13,7 @@ const buttonVariants = cva(
       variant: {
         primary: "bg-brand-700 font-semibold text-white hover:bg-brand-800",
         secondary: "border border-gray-200 bg-white text-gray-900 hover:bg-gray-100",
+        outline: "border border-gray-300 bg-transparent text-gray-900 hover:bg-gray-50",
         ghost: "text-gray-600 hover:bg-gray-100 hover:text-gray-900",
       },
     },

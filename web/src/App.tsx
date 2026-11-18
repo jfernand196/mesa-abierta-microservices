@@ -7,6 +7,7 @@ import { History } from "./components/History";
 import { Inventory } from "./components/Inventory";
 import { Kanban } from "./components/Kanban";
 import { Kpis } from "./components/Kpis";
+import { LiveIndicator } from "./components/LiveIndicator";
 import { OrderDialog } from "./components/OrderDialog";
 import { Button } from "./components/ui/button";
 import { Toaster } from "./components/ui/sonner";
@@ -16,7 +17,7 @@ import { api } from "./lib/api";
 const Loading = () => <p className="py-10 text-center text-sm text-gray-500">Cargando…</p>;
 
 export function App() {
-  const { data, error, refresh } = useDashboard();
+  const { data, error, updatedAt, refresh } = useDashboard();
   const recipes = useResource(api.recipes);
   const recipeNames = useMemo(
     () => new Map((recipes.data ?? []).map((r) => [r.id, r.name])),
@@ -38,12 +39,16 @@ export function App() {
         <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-3 px-4 py-4 sm:px-6">
           <UtensilsCrossed className="size-6 text-brand-700" aria-hidden="true" />
           <div className="mr-auto">
-            <h1 className="text-lg font-semibold">Mesa Abierta</h1>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <h1 className="text-lg font-semibold">Mesa Abierta</h1>
+              <LiveIndicator updatedAt={updatedAt} error={error} />
+            </div>
             <p className="text-sm text-gray-600">Jornada de almuerzo gratis, en vivo</p>
           </div>
           {/* Abre el panel lateral del asistente (PLANNING §7). En celular, solo ícono. */}
-          <Button variant="ghost" onClick={() => setAssisting(true)} aria-label="Asistente">
-            <Sparkles aria-hidden="true" /> <span className="hidden sm:inline">Asistente</span>
+          <Button variant="outline" onClick={() => setAssisting(true)} aria-label="Asistente">
+            <Sparkles className="text-brand-700" aria-hidden="true" />{" "}
+            <span className="hidden sm:inline">Asistente</span>
           </Button>
           <Button variant="primary" onClick={startOrder} className="w-full sm:w-auto">
             <UtensilsCrossed aria-hidden="true" /> Pedir platos

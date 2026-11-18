@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { parseQuantity } from "../src/lib/api";
 import { toCsv } from "../src/lib/csv";
+import { liveStatus } from "../src/lib/live";
 import { startPolling, type PollerEnv } from "../src/lib/poller";
 import { stockLevel } from "../src/lib/stock";
 import { filterRows, paginate, type Column } from "../src/lib/table";
@@ -105,5 +106,21 @@ describe("parseQuantity", () => {
 describe("stockLevel", () => {
   it("con stock desde 3, poco stock en 1 y 2, agotado en 0", () => {
     expect([5, 3, 2, 1, 0].map(stockLevel)).toEqual(["ok", "ok", "low", "low", "out"]);
+  });
+});
+
+describe("indicador en vivo", () => {
+  it("cuenta los segundos desde la última consulta buena", () => {
+    expect(liveStatus({ updatedAt: 10_000 }, 17_400)).toEqual({
+      online: true,
+      text: "Actualizado hace 7 s",
+    });
+  });
+
+  it("pasa a sin conexión si falla el polling, aunque haya datos previos", () => {
+    expect(liveStatus({ updatedAt: 10_000, error: "x" }, 12_000)).toEqual({
+      online: false,
+      text: "Sin conexión, reintentando...",
+    });
   });
 });
