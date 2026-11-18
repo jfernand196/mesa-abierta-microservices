@@ -99,7 +99,7 @@ Una pregunta tarda de 5 a 9 s, y el tiempo no está en la arquitectura. Medido e
 
 - **El tiempo está en las llamadas al modelo** (de 0,8 a 9 s cada una); las herramientas tardan de 0,04 a 0,5 s y la API responde en ~0,1 s. Las cifras salen de las marcas de tiempo de los logs.
 - **No es el razonamiento interno:** `gemini-3.5-flash-lite` usa 0 tokens de razonamiento con cualquier nivel, y fijar `thinkingLevel: "minimal"` no cambió los tiempos (mediana por llamada de 8,6 s por defecto contra 8,4 s con `minimal`, en una prueba local alternando ambas configuraciones). Se probó, no mejoró nada y se revirtió. `thinkingBudget: 0` no es válido en este modelo.
-- **Es la latencia del plan gratuito de Gemini**, que además responde 503 por alta demanda; hoy un 503 no pasa al modelo de respaldo (PLANNING §13.1).
+- **Es la latencia del plan gratuito de Gemini**, que además responde 503 por alta demanda; hoy un 503 no pasa al modelo de respaldo (riesgo conocido en el README).
 - **Para mejorar:** un plan de pago o un modelo más rápido (`GEMINI_MODELS`), y registrar la duración de cada llamada al modelo en el log `agent step`.
 
 ### Borradores (ADR-15)
