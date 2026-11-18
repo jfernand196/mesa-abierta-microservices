@@ -8,6 +8,7 @@ import { useNow } from "../hooks";
 import { formatNumber, formatTime, shortId, STATUS_LABELS } from "../labels";
 import { cardAge } from "../lib/time";
 import { EmptyState } from "./EmptyState";
+import { Button } from "./ui/button";
 
 /** Tarjetas visibles por columna: con cientos de pedidos el resto se resume en "+N más". */
 const CARDS_PER_COLUMN = 6;
@@ -18,6 +19,8 @@ interface KanbanProps {
   data: DashboardView;
   recipeNames: Map<string, string>;
   onStart: () => void;
+  /** Abre el historial de Pedidos filtrado en Entregado. */
+  onShowDelivered: () => void;
 }
 
 function groupByStatus(data: DashboardView): Record<OrderStatus, DashboardOrder[]> {
@@ -54,9 +57,10 @@ interface ColumnProps {
   orders: DashboardOrder[];
   recipeNames: Map<string, string>;
   now: number;
+  onShowDelivered: () => void;
 }
 
-function Column({ status, count, orders, recipeNames, now }: ColumnProps) {
+function Column({ status, count, orders, recipeNames, now, onShowDelivered }: ColumnProps) {
   const cards = orders.slice(0, status === "DELIVERED" ? DELIVERED_CARDS : CARDS_PER_COLUMN);
   const more = count - cards.length;
   return (
@@ -86,7 +90,12 @@ function Column({ status, count, orders, recipeNames, now }: ColumnProps) {
           />
         ))}
       </ul>
-      {more > 0 && (
+      {more > 0 && status === "DELIVERED" && (
+        <Button variant="ghost" onClick={onShowDelivered} className="mt-1 w-full min-h-9 text-xs">
+          Ver los {formatNumber(more)} restantes →
+        </Button>
+      )}
+      {more > 0 && status !== "DELIVERED" && (
         <p className="mt-2 text-center text-xs font-medium text-gray-600">
           +{formatNumber(more)} más
         </p>
@@ -99,7 +108,7 @@ function Column({ status, count, orders, recipeNames, now }: ColumnProps) {
  * Órdenes por columna de estado; con el polling las tarjetas cambian de columna solas. El conteo
  * del encabezado es el total real (ordersByStatus), no solo las tarjetas visibles.
  */
-export function Kanban({ data, recipeNames, onStart }: KanbanProps) {
+export function Kanban({ data, recipeNames, onStart, onShowDelivered }: KanbanProps) {
   const now = useNow();
   const total = ORDER_STATUSES.reduce((sum, s) => sum + data.ordersByStatus[s], 0);
   if (total === 0) {
@@ -132,6 +141,7 @@ export function Kanban({ data, recipeNames, onStart }: KanbanProps) {
             orders={groups[status]}
             recipeNames={recipeNames}
             now={now}
+            onShowDelivered={onShowDelivered}
           />
         ))}
       </div>

@@ -19,6 +19,8 @@ interface DataTableProps<T> {
   filename: string;
   empty: ReactNode;
   note?: string;
+  /** Texto con el que arranca el filtro (p. ej. un estado); el gerente lo puede borrar. */
+  initialQuery?: string;
 }
 
 interface PagerProps {
@@ -116,8 +118,9 @@ export function DataTable<T>({
   filename,
   empty,
   note,
+  initialQuery = "",
 }: DataTableProps<T>) {
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(initialQuery);
   const [page, setPage] = useState(1);
   const rows = resource.data ?? [];
   const filtered = filterRows(rows, columns, query);

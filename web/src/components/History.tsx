@@ -1,5 +1,5 @@
 import type { Order, Purchase, Recipe } from "@alegra-free-lunch/shared/api";
-import { useResource, type Resource } from "../hooks";
+import { useResource, type HistoryTab, type OrdersFilter, type Resource } from "../hooks";
 import { api } from "../lib/api";
 import { formatDateTime, INGREDIENT_LABELS, shortId, STATUS_LABELS } from "../labels";
 import { DataTable, type TableColumn } from "./DataTable";
@@ -72,9 +72,11 @@ function PurchasesTab() {
 function OrdersTab({
   recipeNames,
   onStart,
+  initialQuery,
 }: {
   recipeNames: Map<string, string>;
   onStart: () => void;
+  initialQuery?: string;
 }) {
   return (
     <DataTable
@@ -83,6 +85,7 @@ function OrdersTab({
       rowKey={(o) => o.id}
       filename="pedidos.csv"
       note={NOTE}
+      {...(initialQuery ? { initialQuery } : {})}
       empty={
         <EmptyState
           message="Aún no hay pedidos. ¡Pide tu primer lote!"
@@ -98,16 +101,26 @@ interface HistoryProps {
   recipes: Resource<Recipe[]>;
   recipeNames: Map<string, string>;
   onStart: () => void;
+  tab: HistoryTab;
+  onTabChange: (tab: HistoryTab) => void;
+  ordersFilter?: OrdersFilter | undefined;
 }
 
 /**
  * Historiales en pestañas (shadcn Tabs). Radix solo monta la pestaña activa, así que cada
  * historial consulta su servicio al abrirse (ADR-10), no en el polling.
  */
-export function History({ recipes, recipeNames, onStart }: HistoryProps) {
+export function History({
+  recipes,
+  recipeNames,
+  onStart,
+  tab,
+  onTabChange,
+  ordersFilter,
+}: HistoryProps) {
   return (
     <Card>
-      <Tabs defaultValue="purchases">
+      <Tabs value={tab} onValueChange={(value) => onTabChange(value as HistoryTab)}>
         <TabsList aria-label="Historiales">
           <TabsTrigger value="purchases">Compras</TabsTrigger>
           <TabsTrigger value="orders">Pedidos</TabsTrigger>
@@ -117,7 +130,13 @@ export function History({ recipes, recipeNames, onStart }: HistoryProps) {
           <PurchasesTab />
         </TabsContent>
         <TabsContent value="orders">
-          <OrdersTab recipeNames={recipeNames} onStart={onStart} />
+          <OrdersTab
+            // La clave reinicia el filtro cada vez que el kanban lo pide.
+            key={ordersFilter?.nonce ?? 0}
+            recipeNames={recipeNames}
+            onStart={onStart}
+            {...(ordersFilter ? { initialQuery: ordersFilter.query } : {})}
+          />
         </TabsContent>
         <TabsContent value="recipes">
           <DataTable

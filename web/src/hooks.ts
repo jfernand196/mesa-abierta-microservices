@@ -1,5 +1,6 @@
 import type { DashboardView } from "@alegra-free-lunch/shared/api";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { STATUS_LABELS } from "./labels";
 import { api } from "./lib/api";
 import { browserEnv, startPolling } from "./lib/poller";
 
@@ -65,4 +66,35 @@ export function useNow(intervalMs = 1000): number {
     return () => window.clearInterval(timer);
   }, [intervalMs]);
   return now;
+}
+
+export type HistoryTab = "purchases" | "orders" | "recipes";
+
+/** Pedido de abrir Pedidos con un filtro; `nonce` cambia en cada pedido para reiniciarlo. */
+export interface OrdersFilter {
+  query: string;
+  nonce: number;
+}
+
+/**
+ * Navegación al historial: "Ver los N restantes" del kanban abre Pedidos filtrado en Entregado
+ * y baja la página hasta el historial (`ref` va en su contenedor).
+ */
+export function useHistoryNavigation() {
+  const [tab, setTab] = useState<HistoryTab>("purchases");
+  const [ordersFilter, setOrdersFilter] = useState<OrdersFilter>();
+  const ref = useRef<HTMLDivElement>(null);
+
+  const showDelivered = () => {
+    setTab("orders");
+    setOrdersFilter((prev) => ({ query: STATUS_LABELS.DELIVERED, nonce: (prev?.nonce ?? 0) + 1 }));
+  };
+  const nonce = ordersFilter?.nonce;
+  useEffect(() => {
+    if (nonce === undefined) return;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    ref.current?.scrollIntoView({ block: "start", behavior: reduce ? "auto" : "smooth" });
+  }, [nonce]);
+
+  return [ref, { tab, setTab, ordersFilter, showDelivered }] as const;
 }
