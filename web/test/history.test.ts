@@ -1,7 +1,12 @@
 import type { Order, Purchase } from "@alegra-free-lunch/shared/api";
 import { describe, expect, it } from "vitest";
 import { formatWhen } from "../src/labels";
-import { ordersSummary, purchasesSummary } from "../src/lib/summary";
+import {
+  ordersSummary,
+  ordersTruncationNote,
+  purchasesSummary,
+  totalOrders,
+} from "../src/lib/summary";
 
 const order = (deliveredSeconds: number | null): Order => ({
   id: "o",
@@ -55,5 +60,21 @@ describe("fecha en pantalla", () => {
     expect(formatWhen("2026-11-16T20:56:45.000Z", now)).toContain("16/11/26");
     // 02:00 UTC del 18 sigue siendo el 17 en Bogotá (21:00).
     expect(formatWhen("2026-11-18T02:00:00.000Z", now)).toMatch(/9:00\s?p\.\s?m\.$/);
+  });
+});
+
+describe("aviso de pedidos recortados", () => {
+  it("avisa cuando hay más pedidos que los cargados", () => {
+    expect(ordersTruncationNote(100, 250)).toBe("Mostrando los últimos 100 de 250 pedidos");
+  });
+
+  it("no avisa si ya se ven todos o el total aún no llega", () => {
+    expect(ordersTruncationNote(40, 40)).toBeUndefined();
+    expect(ordersTruncationNote(100, undefined)).toBeUndefined();
+  });
+
+  it("el total de pedidos suma todos los estados", () => {
+    const byStatus = { PENDING: 1, WAITING_INGREDIENTS: 2, BUYING: 3, PREPARING: 4, DELIVERED: 5 };
+    expect(totalOrders(byStatus)).toBe(15);
   });
 });

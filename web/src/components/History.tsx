@@ -1,12 +1,16 @@
-import type { Order, Purchase, Recipe } from "@alegra-free-lunch/shared/api";
+import type { Order, OrderStatus, Purchase, Recipe } from "@alegra-free-lunch/shared/api";
+import { X } from "lucide-react";
+import { useState, type RefObject } from "react";
 import { useResource, type HistoryTab, type OrdersFilter, type Resource } from "../hooks";
 import { api } from "../lib/api";
 import { formatDateTime, formatWhen, INGREDIENT_LABELS, shortId, STATUS_LABELS } from "../labels";
-import { ordersSummary, purchasesSummary, deliveryMs } from "../lib/summary";
+import { deliveryMs, ordersSummary, ordersTruncationNote, purchasesSummary } from "../lib/summary";
 import { formatDuration } from "../lib/time";
+import { cn } from "../lib/utils";
 import { DataTable, type TableColumn } from "./DataTable";
 import { EmptyState } from "./EmptyState";
 import { StatusBadge } from "./StatusBadge";
+import { Button } from "./ui/button";
 import { Card } from "./Card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "./ui/tabs";
 
@@ -90,31 +94,60 @@ function PurchasesTab() {
   );
 }
 
-function OrdersTab({
-  recipeNames,
-  onStart,
-  initialQuery,
-}: {
+interface OrdersTabProps {
   recipeNames: Map<string, string>;
   onStart: () => void;
-  initialQuery?: string;
-}) {
+  /** Estado con el que arranca el filtro; el gerente lo quita con la etiqueta. */
+  initialStatus?: OrderStatus | undefined;
+  /** Total real de pedidos (tablero), para avisar si el historial trae menos. */
+  total?: number | undefined;
+}
+
+function OrdersTab({ recipeNames, onStart, initialStatus, total }: OrdersTabProps) {
+  const [status, setStatus] = useState(initialStatus);
+  const resource = useResource(api.orders);
+  const { data } = resource;
+  // El estado filtra antes de la tabla: el resumen, la paginación y el CSV lo reflejan.
+  const view: Resource<Order[]> =
+    status && data ? { ...resource, data: data.filter((o) => o.status === status) } : resource;
+
+  const clearStatus = () => setStatus(undefined);
+  const empty = status ? (
+    <EmptyState
+      message={`No hay pedidos con estado “${STATUS_LABELS[status]}”.`}
+      actionLabel="Quitar filtro"
+      onAction={clearStatus}
+    />
+  ) : (
+    <EmptyState
+      message="Aún no hay pedidos. ¡Pide tu primer lote!"
+      actionLabel="Pedir platos"
+      onAction={onStart}
+    />
+  );
+
   return (
     <DataTable
-      resource={useResource(api.orders)}
+      resource={view}
       columns={orderColumns(recipeNames)}
       rowKey={(o) => o.id}
       filename="pedidos.csv"
       note={NOTE}
       summary={ordersSummary}
-      {...(initialQuery ? { initialQuery } : {})}
-      empty={
-        <EmptyState
-          message="Aún no hay pedidos. ¡Pide tu primer lote!"
-          actionLabel="Pedir platos"
-          onAction={onStart}
-        />
+      notice={ordersTruncationNote(data?.length ?? 0, total)}
+      filters={
+        status ? (
+          <Button
+            variant="outline"
+            onClick={clearStatus}
+            aria-label={`Quitar el filtro Estado: ${STATUS_LABELS[status]}`}
+            className="min-h-9 w-fit px-3"
+          >
+            Estado: {STATUS_LABELS[status]} <X aria-hidden="true" />
+          </Button>
+        ) : undefined
       }
+      empty={empty}
     />
   );
 }
@@ -126,6 +159,11 @@ interface HistoryProps {
   tab: HistoryTab;
   onTabChange: (tab: HistoryTab) => void;
   ordersFilter?: OrdersFilter | undefined;
+  /** Total real de pedidos, del tablero. */
+  ordersTotal?: number | undefined;
+  /** Contenedor y título, para desplazar la pantalla, resaltar y mover el foco al saltar. */
+  sectionRef: RefObject<HTMLDivElement | null>;
+  titleRef: RefObject<HTMLHeadingElement | null>;
 }
 
 /**
@@ -139,37 +177,47 @@ export function History({
   tab,
   onTabChange,
   ordersFilter,
+  ordersTotal,
+  sectionRef,
+  titleRef,
 }: HistoryProps) {
   return (
-    <Card>
-      <Tabs value={tab} onValueChange={(value) => onTabChange(value as HistoryTab)}>
-        <TabsList aria-label="Historiales">
-          <TabsTrigger value="purchases">Compras</TabsTrigger>
-          <TabsTrigger value="orders">Pedidos</TabsTrigger>
-          <TabsTrigger value="recipes">Recetas</TabsTrigger>
-        </TabsList>
-        <TabsContent value="purchases">
-          <PurchasesTab />
-        </TabsContent>
-        <TabsContent value="orders">
-          <OrdersTab
-            // La clave reinicia el filtro cada vez que el kanban lo pide.
-            key={ordersFilter?.nonce ?? 0}
-            recipeNames={recipeNames}
-            onStart={onStart}
-            {...(ordersFilter ? { initialQuery: ordersFilter.query } : {})}
-          />
-        </TabsContent>
-        <TabsContent value="recipes">
-          <DataTable
-            resource={recipes}
-            columns={recipeColumns}
-            rowKey={(r) => r.id}
-            filename="recetas.csv"
-            empty={<EmptyState message="El catálogo de recetas está vacío." />}
-          />
-        </TabsContent>
-      </Tabs>
-    </Card>
+    // Tras el primer salto crece hasta una pantalla: así el encabezado puede quedar arriba.
+    <div ref={sectionRef} className={cn("scroll-mt-4 rounded-2xl", ordersFilter && "min-h-dvh")}>
+      <Card>
+        <h2 ref={titleRef} tabIndex={-1} className="mb-3 text-base font-semibold outline-none">
+          Historial
+        </h2>
+        <Tabs value={tab} onValueChange={(value) => onTabChange(value as HistoryTab)}>
+          <TabsList aria-label="Historiales">
+            <TabsTrigger value="purchases">Compras</TabsTrigger>
+            <TabsTrigger value="orders">Pedidos</TabsTrigger>
+            <TabsTrigger value="recipes">Recetas</TabsTrigger>
+          </TabsList>
+          <TabsContent value="purchases">
+            <PurchasesTab />
+          </TabsContent>
+          <TabsContent value="orders">
+            <OrdersTab
+              // La clave reinicia el filtro cada vez que el kanban lo pide.
+              key={ordersFilter?.nonce ?? 0}
+              recipeNames={recipeNames}
+              onStart={onStart}
+              initialStatus={ordersFilter?.status}
+              total={ordersTotal}
+            />
+          </TabsContent>
+          <TabsContent value="recipes">
+            <DataTable
+              resource={recipes}
+              columns={recipeColumns}
+              rowKey={(r) => r.id}
+              filename="recetas.csv"
+              empty={<EmptyState message="El catálogo de recetas está vacío." />}
+            />
+          </TabsContent>
+        </Tabs>
+      </Card>
+    </div>
   );
 }

@@ -1,6 +1,5 @@
-import type { DashboardView } from "@alegra-free-lunch/shared/api";
+import type { DashboardView, OrderStatus } from "@alegra-free-lunch/shared/api";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { STATUS_LABELS } from "./labels";
 import { api } from "./lib/api";
 import { browserEnv, startPolling } from "./lib/poller";
 
@@ -70,31 +69,43 @@ export function useNow(intervalMs = 1000): number {
 
 export type HistoryTab = "purchases" | "orders" | "recipes";
 
-/** Pedido de abrir Pedidos con un filtro; `nonce` cambia en cada pedido para reiniciarlo. */
+/** Pedido de abrir Pedidos filtrado por estado; `nonce` cambia en cada pedido para reiniciarlo. */
 export interface OrdersFilter {
-  query: string;
+  status: OrderStatus;
   nonce: number;
 }
 
 /**
- * Navegación al historial: "Ver los N restantes" del kanban abre Pedidos filtrado en Entregado
- * y baja la página hasta el historial (`ref` va en su contenedor).
+ * Navegación al historial: "Ver todos los entregados" del kanban abre Pedidos filtrado por estado,
+ * deja el encabezado del historial arriba de la pantalla, lo resalta un segundo con un borde
+ * índigo y mueve el foco a su título. Devuelve las refs del contenedor y del título.
  */
 export function useHistoryNavigation() {
   const [tab, setTab] = useState<HistoryTab>("purchases");
   const [ordersFilter, setOrdersFilter] = useState<OrdersFilter>();
-  const ref = useRef<HTMLDivElement>(null);
+  const sectionRef = useRef<HTMLDivElement>(null);
+  const titleRef = useRef<HTMLHeadingElement>(null);
 
   const showDelivered = () => {
     setTab("orders");
-    setOrdersFilter((prev) => ({ query: STATUS_LABELS.DELIVERED, nonce: (prev?.nonce ?? 0) + 1 }));
+    setOrdersFilter((prev) => ({ status: "DELIVERED", nonce: (prev?.nonce ?? 0) + 1 }));
   };
   const nonce = ordersFilter?.nonce;
   useEffect(() => {
-    if (nonce === undefined) return;
+    const section = sectionRef.current;
+    if (nonce === undefined || !section) return;
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    ref.current?.scrollIntoView({ block: "start", behavior: reduce ? "auto" : "smooth" });
+    section.scrollIntoView({ block: "start", behavior: reduce ? "auto" : "smooth" });
+    titleRef.current?.focus({ preventScroll: true });
+    if (reduce) return;
+    const color =
+      getComputedStyle(document.documentElement).getPropertyValue("--color-brand-700").trim() ||
+      "#4338ca";
+    section.animate([{ boxShadow: `0 0 0 3px ${color}` }, { boxShadow: `0 0 0 3px transparent` }], {
+      duration: 1000,
+      easing: "ease-out",
+    });
   }, [nonce]);
 
-  return [ref, { tab, setTab, ordersFilter, showDelivered }] as const;
+  return [sectionRef, titleRef, { tab, setTab, ordersFilter, showDelivered }] as const;
 }

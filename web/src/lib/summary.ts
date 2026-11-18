@@ -1,4 +1,9 @@
-import type { Order, Purchase } from "@alegra-free-lunch/shared/api";
+import {
+  ORDER_STATUSES,
+  type Order,
+  type OrderStatus,
+  type Purchase,
+} from "@alegra-free-lunch/shared/api";
 import { formatNumber } from "../labels";
 import { formatDuration } from "./time";
 
@@ -36,4 +41,17 @@ export function purchasesSummary(purchases: readonly Purchase[]): string {
     `${formatNumber(purchases.length - ok)} sin venta`,
     count(units, "unidad comprada", "unidades compradas"),
   ].join(" · ");
+}
+
+/** Total real de órdenes: la suma de todos los estados del tablero. */
+export const totalOrders = (byStatus: Record<OrderStatus, number>): number =>
+  ORDER_STATUSES.reduce((sum, status) => sum + byStatus[status], 0);
+
+/** Aviso cuando el historial trae menos pedidos de los que existen (el servidor da los últimos 100). */
+export function ordersTruncationNote(
+  loaded: number,
+  total: number | undefined,
+): string | undefined {
+  if (total === undefined || total <= loaded) return undefined;
+  return `Mostrando los últimos ${formatNumber(loaded)} de ${formatNumber(total)} pedidos`;
 }

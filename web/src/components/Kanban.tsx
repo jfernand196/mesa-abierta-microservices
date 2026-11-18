@@ -6,6 +6,7 @@ import {
 } from "@alegra-free-lunch/shared/api";
 import { useNow } from "../hooks";
 import { formatNumber, formatTime, shortId, STATUS_LABELS } from "../labels";
+import { totalOrders } from "../lib/summary";
 import { cardAge } from "../lib/time";
 import { EmptyState } from "./EmptyState";
 import { Button } from "./ui/button";
@@ -92,7 +93,7 @@ function Column({ status, count, orders, recipeNames, now, onShowDelivered }: Co
       </ul>
       {more > 0 && status === "DELIVERED" && (
         <Button variant="ghost" onClick={onShowDelivered} className="mt-1 w-full min-h-9 text-xs">
-          Ver los {formatNumber(more)} restantes →
+          Ver todos los entregados →
         </Button>
       )}
       {more > 0 && status !== "DELIVERED" && (
@@ -110,7 +111,7 @@ function Column({ status, count, orders, recipeNames, now, onShowDelivered }: Co
  */
 export function Kanban({ data, recipeNames, onStart, onShowDelivered }: KanbanProps) {
   const now = useNow();
-  const total = ORDER_STATUSES.reduce((sum, s) => sum + data.ordersByStatus[s], 0);
+  const total = totalOrders(data.ordersByStatus);
   if (total === 0) {
     return (
       <EmptyState

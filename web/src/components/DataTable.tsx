@@ -19,10 +19,12 @@ interface DataTableProps<T> {
   filename: string;
   empty: ReactNode;
   note?: string;
-  /** Texto con el que arranca el filtro (p. ej. un estado); el gerente lo puede borrar. */
-  initialQuery?: string;
   /** Texto sobre la tabla, calculado con las filas que deja el filtro. */
   summary?: (rows: T[]) => string;
+  /** Etiquetas de filtros activos (p. ej. "Estado: Entregado"), debajo de la búsqueda. */
+  filters?: ReactNode | undefined;
+  /** Aviso sobre la tabla, p. ej. que solo se muestran los últimos 100 pedidos. */
+  notice?: string | undefined;
 }
 
 interface PagerProps {
@@ -112,6 +114,21 @@ function Toolbar({ query, onQuery, onExport }: ToolbarProps) {
   );
 }
 
+function Overview({
+  notice,
+  summary,
+}: {
+  notice?: string | undefined;
+  summary?: string | undefined;
+}) {
+  return (
+    <>
+      {notice && <p className="text-sm text-gray-600">{notice}</p>}
+      {summary && <p className="text-sm font-medium text-gray-700 tabular-nums">{summary}</p>}
+    </>
+  );
+}
+
 /** Historial con filtro, paginación de a 10 y CSV de lo filtrado (PLANNING §6). */
 export function DataTable<T>({
   resource,
@@ -120,10 +137,11 @@ export function DataTable<T>({
   filename,
   empty,
   note,
-  initialQuery = "",
   summary,
+  filters,
+  notice,
 }: DataTableProps<T>) {
-  const [query, setQuery] = useState(initialQuery);
+  const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
   const rows = resource.data ?? [];
   const filtered = filterRows(rows, columns, query);
@@ -147,9 +165,7 @@ export function DataTable<T>({
   } else {
     body = (
       <>
-        {summary && (
-          <p className="text-sm font-medium text-gray-700 tabular-nums">{summary(filtered)}</p>
-        )}
+        <Overview notice={notice} summary={summary?.(filtered)} />
         <Rows rows={current.rows} columns={columns} rowKey={rowKey} />
         <Pager page={current} {...(note ? { note } : {})} onPage={setPage} />
       </>
@@ -168,6 +184,7 @@ export function DataTable<T>({
           ? { onExport: () => downloadCsv(filename, toCsv(filtered, columns)) }
           : {})}
       />
+      {filters}
       {resource.error && (
         <p className="rounded-lg bg-out-50 px-3 py-2 text-sm text-out-700">{resource.error}</p>
       )}

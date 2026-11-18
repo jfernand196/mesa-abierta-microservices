@@ -12,8 +12,17 @@ import { OrderDialog } from "./components/OrderDialog";
 import { Toaster } from "./components/ui/sonner";
 import { useDashboard, useHistoryNavigation, useResource } from "./hooks";
 import { api } from "./lib/api";
+import { totalOrders } from "./lib/summary";
 
 const Loading = () => <p className="py-10 text-center text-sm text-gray-500">Cargando…</p>;
+
+/** Un aviso por caída de conexión, no uno cada 2 s: sonner reemplaza el toast con el mismo id. */
+function useConnectionToast(error: string | undefined) {
+  useEffect(() => {
+    if (error) toast.error(error, { id: "dashboard", icon: <WifiOff className="size-4" /> });
+    else toast.dismiss("dashboard");
+  }, [error]);
+}
 
 export function App() {
   const { data, error, updatedAt, refresh } = useDashboard();
@@ -25,13 +34,9 @@ export function App() {
   const [ordering, setOrdering] = useState(false);
   const startOrder = () => setOrdering(true);
   const [assisting, setAssisting] = useState(false);
-  const [historyRef, history] = useHistoryNavigation();
+  const [historySection, historyTitle, history] = useHistoryNavigation();
 
-  // Un aviso por caída de conexión, no uno cada 2 s: sonner reemplaza el toast con el mismo id.
-  useEffect(() => {
-    if (error) toast.error(error, { id: "dashboard", icon: <WifiOff className="size-4" /> });
-    else toast.dismiss("dashboard");
-  }, [error]);
+  useConnectionToast(error);
 
   return (
     <>
@@ -60,16 +65,17 @@ export function App() {
         <Card title="Inventario">
           {data ? <Inventory inventory={data.inventory} /> : <Loading />}
         </Card>
-        <div ref={historyRef} className="scroll-mt-4">
-          <History
-            recipes={recipes}
-            recipeNames={recipeNames}
-            onStart={startOrder}
-            tab={history.tab}
-            onTabChange={history.setTab}
-            ordersFilter={history.ordersFilter}
-          />
-        </div>
+        <History
+          recipes={recipes}
+          recipeNames={recipeNames}
+          onStart={startOrder}
+          tab={history.tab}
+          onTabChange={history.setTab}
+          ordersFilter={history.ordersFilter}
+          ordersTotal={data ? totalOrders(data.ordersByStatus) : undefined}
+          sectionRef={historySection}
+          titleRef={historyTitle}
+        />
       </main>
 
       <OrderDialog open={ordering} onOpenChange={setOrdering} onOrdered={refresh} />
