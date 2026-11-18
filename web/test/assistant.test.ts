@@ -22,6 +22,20 @@ describe("asistente", () => {
     expect(csvFilename(table.title)).toBe("ultimo-pedido-compras-fallidas.csv");
   });
 
+  it("reenvía las últimas 10 preguntas con sus respuestas, empezando por una pregunta", () => {
+    const messages: ChatMessage[] = Array.from({ length: 30 }, (_, i) => ({
+      id: String(i),
+      role: i % 2 === 0 ? "user" : "assistant",
+      text: `mensaje ${i}`,
+    }));
+
+    const history = historyOf(messages);
+
+    expect(history).toHaveLength(20);
+    expect(history[0]).toEqual({ role: "user", text: "mensaje 10" });
+    expect(history.at(-1)).toEqual({ role: "assistant", text: "mensaje 29" });
+  });
+
   it("reenvía solo los últimos turnos permitidos, recortados al largo máximo", () => {
     const messages: ChatMessage[] = Array.from(
       { length: AI_LIMITS.historyMaxTurns + 3 },

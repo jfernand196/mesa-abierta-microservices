@@ -1,5 +1,5 @@
 import { AI_LIMITS } from "@alegra-free-lunch/shared/api";
-import { CheckCircle2, Download, Send, Sparkles, XIcon } from "lucide-react";
+import { CheckCircle2, Download, RotateCcw, Send, Sparkles, XIcon } from "lucide-react";
 import { Dialog as DialogPrimitive } from "radix-ui";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
@@ -157,7 +157,7 @@ function Bubble({ message, onConfirm }: DraftCardProps) {
 
 /** Panel lateral del asistente (PLANNING §6 y §7): chat con tablas exportables y borradores. */
 export function AssistantPanel({ open, onOpenChange, onOrdered }: AssistantPanelProps) {
-  const [conversationId] = useState(() => crypto.randomUUID());
+  const [conversationId, setConversationId] = useState(() => crypto.randomUUID());
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [question, setQuestion] = useState("");
   const [thinking, setThinking] = useState(false);
@@ -201,6 +201,13 @@ export function AssistantPanel({ open, onOpenChange, onOrdered }: AssistantPanel
     }
   };
 
+  // Sin confirmación: borra el chat y empieza otra conversación para el modelo.
+  const newConversation = () => {
+    setMessages([]);
+    setQuestion("");
+    setConversationId(crypto.randomUUID());
+  };
+
   const submit = (e: FormEvent) => {
     e.preventDefault();
     void ask(question);
@@ -219,6 +226,17 @@ export function AssistantPanel({ open, onOpenChange, onOrdered }: AssistantPanel
             <DialogPrimitive.Description className="sr-only">
               Preguntas sobre la operación del restaurante en lenguaje natural
             </DialogPrimitive.Description>
+            <button
+              type="button"
+              onClick={newConversation}
+              // Vacío no hay nada que limpiar; mientras piensa, la respuesta caería en el chat nuevo.
+              disabled={messages.length === 0 || thinking}
+              className="rounded-md p-1 text-gray-500 hover:text-gray-900 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:text-gray-500"
+              aria-label="Nueva conversación"
+              title="Nueva conversación"
+            >
+              <RotateCcw className="size-5" aria-hidden="true" />
+            </button>
             <DialogPrimitive.Close
               className="rounded-md p-1 text-gray-500 hover:text-gray-900"
               aria-label="Cerrar"

@@ -1,6 +1,7 @@
 import type { APIGatewayProxyEventV2 } from "aws-lambda";
 import { AI_LIMITS } from "@alegra-free-lunch/shared";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { parseAskRequest } from "../src/domain/ask-request";
 
 vi.mock("../src/infra/runtime", () => ({
   readAiRuntime: () => ({ drafts: {}, services: {} }),
@@ -71,5 +72,21 @@ describe("POST /ai/ask", () => {
 
     expect(res.statusCode).toBe(429);
     expect(JSON.parse(res.body ?? "")).toMatchObject({ error: { message: BUSY_MESSAGE } });
+  });
+});
+
+describe("historial de POST /ai/ask", () => {
+  const turns = (n: number) =>
+    Array.from({ length: n }, (_, i) => ({
+      role: i % 2 === 0 ? "user" : "assistant",
+      text: `turno ${i}`,
+    }));
+  const body = (history: unknown) =>
+    JSON.stringify({ conversationId: CONVERSATION_ID, question: "hola", history });
+
+  it("acepta hasta 10 preguntas con sus respuestas y rechaza un turno más", () => {
+    expect(AI_LIMITS.historyMaxTurns).toBe(20);
+    expect(parseAskRequest(body(turns(20)))).toMatchObject({ question: "hola" });
+    expect(parseAskRequest(body(turns(21)))).toMatchObject({ field: "history" });
   });
 });

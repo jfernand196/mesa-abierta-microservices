@@ -125,8 +125,11 @@ export interface OrdersSummary {
 export const AI_LIMITS = {
   /** Caracteres máximos de la pregunta. */
   questionMaxLength: 500,
-  /** Turnos previos que se reenvían como contexto (pregunta y respuesta cuentan por separado). */
-  historyMaxTurns: 10,
+  /**
+   * Turnos previos que se reenvían como contexto: las últimas 10 preguntas con sus respuestas
+   * (pregunta y respuesta cuentan por separado).
+   */
+  historyMaxTurns: 20,
   /** Caracteres máximos de cada turno previo. */
   historyTurnMaxLength: 2000,
 } as const;
