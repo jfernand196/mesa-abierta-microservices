@@ -3,7 +3,7 @@ import { ChefHat, CircleCheckBig, PackageX, ShoppingBasket } from "lucide-react"
 import { formatNumber } from "../labels";
 
 const TILES = [
-  { key: "inProgress", label: "En preparación", Icon: ChefHat },
+  { key: "inProgress", label: "En curso", Icon: ChefHat },
   { key: "delivered", label: "Entregados", Icon: CircleCheckBig },
   { key: "purchasesToday", label: "Compras hoy", Icon: ShoppingBasket },
   { key: "outOfStock", label: "Agotados", Icon: PackageX },

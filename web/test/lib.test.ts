@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { parseQuantity } from "../src/lib/api";
 import { toCsv } from "../src/lib/csv";
 import { liveStatus } from "../src/lib/live";
+import { cardAge, formatDuration } from "../src/lib/time";
 import { startPolling, type PollerEnv } from "../src/lib/poller";
 import { stockLevel } from "../src/lib/stock";
 import { filterRows, paginate, type Column } from "../src/lib/table";
@@ -122,5 +123,28 @@ describe("indicador en vivo", () => {
       online: false,
       text: "Sin conexión, reintentando...",
     });
+  });
+});
+
+describe("tiempo relativo de las tarjetas", () => {
+  const base = { createdAt: "2026-11-17T10:00:00.000Z", updatedAt: "2026-11-17T10:00:05.000Z" };
+
+  it("activas: hace N s desde el último cambio", () => {
+    const now = Date.parse("2026-11-17T10:00:17.000Z");
+    expect(cardAge({ ...base, status: "BUYING", deliveredAt: null }, now)).toBe("hace 12 s");
+  });
+
+  it("entregadas: listo en lo que tardó el plato", () => {
+    const delivered = {
+      ...base,
+      status: "DELIVERED" as const,
+      deliveredAt: "2026-11-17T10:00:07.000Z",
+    };
+    expect(cardAge(delivered, Date.now())).toBe("listo en 7 s");
+  });
+
+  it("pasa a minutos y nunca es negativa", () => {
+    expect(formatDuration(125_000)).toBe("2 min");
+    expect(formatDuration(-5_000)).toBe("0 s");
   });
 });

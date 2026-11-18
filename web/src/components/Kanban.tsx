@@ -4,11 +4,15 @@ import {
   type DashboardView,
   type OrderStatus,
 } from "@alegra-free-lunch/shared/api";
+import { useNow } from "../hooks";
 import { formatNumber, formatTime, shortId, STATUS_LABELS } from "../labels";
+import { cardAge } from "../lib/time";
 import { EmptyState } from "./EmptyState";
 
 /** Tarjetas visibles por columna: con cientos de pedidos el resto se resume en "+N más". */
 const CARDS_PER_COLUMN = 6;
+/** Entregadas: solo las últimas; el resto es el contador del encabezado y "+N más". */
+const DELIVERED_CARDS = 3;
 
 interface KanbanProps {
   data: DashboardView;
@@ -22,20 +26,22 @@ function groupByStatus(data: DashboardView): Record<OrderStatus, DashboardOrder[
     DashboardOrder[]
   >;
   for (const order of data.activeOrders) groups[order.status].push(order);
-  // Entregadas: las más recientes, que vienen en recentOrders.
-  groups.DELIVERED = data.recentOrders.filter((o) => o.status === "DELIVERED");
+  // Entregadas: las últimas en entregarse, de las que vienen en recentOrders.
+  groups.DELIVERED = data.recentOrders
+    .filter((o) => o.status === "DELIVERED")
+    .sort((a, b) => (b.deliveredAt ?? "").localeCompare(a.deliveredAt ?? ""));
   return groups;
 }
 
-function Ticket({ order, recipe }: { order: DashboardOrder; recipe?: string }) {
+function Ticket({ order, now, recipe }: { order: DashboardOrder; now: number; recipe?: string }) {
   return (
     <li
       className="grid animate-enter gap-0.5 rounded-lg border border-gray-200 bg-white p-3 text-sm"
-      title={order.orderId}
+      title={`${order.orderId} · ${formatTime(order.deliveredAt ?? order.updatedAt)}`}
     >
       <strong className="truncate font-medium">{recipe ?? "Sin receta aún"}</strong>
       <span className="text-xs text-gray-500">
-        {shortId(order.orderId)} · {formatTime(order.deliveredAt ?? order.updatedAt)}
+        {shortId(order.orderId)} · {cardAge(order, now)}
       </span>
     </li>
   );
@@ -47,17 +53,18 @@ interface ColumnProps {
   count: number;
   orders: DashboardOrder[];
   recipeNames: Map<string, string>;
+  now: number;
 }
 
-function Column({ status, count, orders, recipeNames }: ColumnProps) {
-  const cards = orders.slice(0, CARDS_PER_COLUMN);
+function Column({ status, count, orders, recipeNames, now }: ColumnProps) {
+  const cards = orders.slice(0, status === "DELIVERED" ? DELIVERED_CARDS : CARDS_PER_COLUMN);
   const more = count - cards.length;
   return (
     <section
       className="min-w-0 snap-start rounded-xl bg-gray-100 p-3"
       aria-label={`${STATUS_LABELS[status]}: ${count}`}
     >
-      <header className="mb-3 flex items-baseline justify-between gap-2">
+      <header className="mb-3 flex min-h-8 items-center justify-between gap-2">
         <h3 className="text-xs font-semibold tracking-wide text-gray-600 uppercase">
           {STATUS_LABELS[status]}
         </h3>
@@ -72,6 +79,7 @@ function Column({ status, count, orders, recipeNames }: ColumnProps) {
             // La clave incluye el estado: al cambiar de columna la tarjeta entra animada.
             key={`${order.orderId}-${order.status}`}
             order={order}
+            now={now}
             {...(order.recipeId
               ? { recipe: recipeNames.get(order.recipeId) ?? order.recipeId }
               : {})}
@@ -92,6 +100,7 @@ function Column({ status, count, orders, recipeNames }: ColumnProps) {
  * del encabezado es el total real (ordersByStatus), no solo las tarjetas visibles.
  */
 export function Kanban({ data, recipeNames, onStart }: KanbanProps) {
+  const now = useNow();
   const total = ORDER_STATUSES.reduce((sum, s) => sum + data.ordersByStatus[s], 0);
   if (total === 0) {
     return (
@@ -122,6 +131,7 @@ export function Kanban({ data, recipeNames, onStart }: KanbanProps) {
             count={data.ordersByStatus[status]}
             orders={groups[status]}
             recipeNames={recipeNames}
+            now={now}
           />
         ))}
       </div>

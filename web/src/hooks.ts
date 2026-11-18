@@ -56,3 +56,13 @@ export function useResource<T>(loader: () => Promise<T>): Resource<T> {
   }, []);
   return state;
 }
+
+/** Hora actual en ms, actualizada cada `intervalMs`: para textos relativos ("hace 12 s"). */
+export function useNow(intervalMs = 1000): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), intervalMs);
+    return () => window.clearInterval(timer);
+  }, [intervalMs]);
+  return now;
+}
