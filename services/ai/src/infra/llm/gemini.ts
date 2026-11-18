@@ -154,9 +154,14 @@ const withForeignSignatures = (contents: Content[]): Content[] =>
     ),
   }));
 
+/** Niveles de razonamiento interno de Gemini 3; "minimal" es el más bajo que aceptan Flash y Flash-Lite. */
+export type ThinkingLevel = "minimal" | "low" | "medium" | "high";
+
 export interface GeminiOptions {
   apiKey: () => Promise<string>;
   pool: ModelPool;
+  /** Sin valor, el modelo usa el suyo por defecto. */
+  thinkingLevel?: ThinkingLevel | undefined;
   fetchFn?: typeof fetch;
   /** Se llama cuando se salta un modelo, para dejarlo en el log. */
   onSkip?: (model: string, reason: SkipReason) => void;
@@ -173,6 +178,7 @@ export type SkipReason = "quota" | "timeout";
 export function createGeminiClient({
   apiKey,
   pool,
+  thinkingLevel,
   fetchFn = fetch,
   onSkip,
 }: GeminiOptions): LlmClient {
@@ -216,6 +222,7 @@ export function createGeminiClient({
         generationConfig: {
           responseMimeType: "application/json",
           responseJsonSchema: ANSWER_SCHEMA,
+          ...(thinkingLevel ? { thinkingConfig: { thinkingLevel } } : {}),
         },
       };
       let lastModel: string | undefined;

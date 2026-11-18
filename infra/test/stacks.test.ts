@@ -559,6 +559,7 @@ describe("AiStack: asistente con borradores en DynamoDB (ADR-15)", () => {
             LLM_PROVIDER: "gemini",
             GEMINI_API_KEY_PARAM: "/alegra-free-lunch/ai/gemini-api-key",
             GEMINI_MODELS: "gemini-3.5-flash-lite,gemini-3-flash-preview",
+            GEMINI_THINKING_LEVEL: "minimal",
             ANTHROPIC_API_KEY_PARAM: Match.absent(),
           }),
         },

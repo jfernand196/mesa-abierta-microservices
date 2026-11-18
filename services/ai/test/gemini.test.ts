@@ -7,6 +7,7 @@ import {
   createModelPool,
   EXHAUSTED_FOR_MS,
   GeminiApiError,
+  type ThinkingLevel,
 } from "../src/infra/llm/gemini";
 
 const START = { system: "s", tools: TOOL_SPECS, history: [], userText: ["¿Qué hay?"] };
@@ -19,18 +20,39 @@ const quota = () => new Response(JSON.stringify({ error: { code: 429 } }), { sta
 
 const modelOf = (call: unknown[]) => String(call[0]).match(/models\/(.+):generateContent/)?.[1];
 
-function setup(responses: (() => Response)[]) {
+function setup(responses: (() => Response)[], thinkingLevel?: ThinkingLevel) {
   let now = 0;
   const fetchFn = vi.fn(() => Promise.resolve((responses.shift() ?? (() => answer("ok")))()));
   const pool = createModelPool(["flash", "flash-lite"], () => now);
   const client = createGeminiClient({
     apiKey: () => Promise.resolve("k"),
     pool,
+    thinkingLevel,
     fetchFn,
   });
   const ask = () => client.start(START).next({ timeoutMs: 24_000 });
   return { ask, fetchFn, advance: (ms: number) => (now += ms) };
 }
+
+const sentConfig = (call: unknown[]) =>
+  (JSON.parse(String((call[1] as { body: string }).body)) as { generationConfig: object })
+    .generationConfig;
+
+describe("razonamiento interno de Gemini", () => {
+  it("envía el nivel configurado en thinkingConfig", async () => {
+    const { ask, fetchFn } = setup([() => answer("hola")], "minimal");
+    await ask();
+    expect(sentConfig(fetchFn.mock.calls[0] ?? [])).toMatchObject({
+      thinkingConfig: { thinkingLevel: "minimal" },
+    });
+  });
+
+  it("sin nivel no manda thinkingConfig: el modelo usa el suyo", async () => {
+    const { ask, fetchFn } = setup([() => answer("hola")]);
+    await ask();
+    expect(sentConfig(fetchFn.mock.calls[0] ?? [])).not.toHaveProperty("thinkingConfig");
+  });
+});
 
 describe("cliente de Gemini con modelos de respaldo", () => {
   it("con 429 pasa al siguiente modelo y recuerda por un minuto que el primero está agotado", async () => {

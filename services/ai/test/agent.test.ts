@@ -62,6 +62,10 @@ describe("agente con tool use, sin depender del proveedor", () => {
     expect(result).toEqual({ ...answer, draft: null });
     expect(results[0]?.[0]).toMatchObject({ isError: false });
     expect(results[0]?.[0]?.content).toContain("tomato");
+    expect(lines.filter((l) => l.msg === "agent step")).toEqual([
+      expect.objectContaining({ step: 1, durationMs: 0 }),
+      expect.objectContaining({ step: 2, durationMs: 0 }),
+    ]);
     expect(lines).toContainEqual(
       expect.objectContaining({
         msg: "tool call",

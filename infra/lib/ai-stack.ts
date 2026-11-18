@@ -25,6 +25,8 @@ export const LLM = {
    * en 1 a 3 s.
    */
   models: "gemini-3.5-flash-lite,gemini-3-flash-preview",
+  /** Razonamiento interno al mínimo: es una consulta de datos, no un problema difícil. */
+  thinkingLevel: "minimal",
 } as const;
 
 export interface AiStackProps extends StackProps {
@@ -78,6 +80,7 @@ export class AiStack extends Stack {
       LLM_PROVIDER: LLM.provider,
       [LLM.keyEnv]: LLM.keyParameter,
       GEMINI_MODELS: LLM.models,
+      GEMINI_THINKING_LEVEL: LLM.thinkingLevel,
     });
     const confirmDraft = fn("ConfirmDraft", "confirm-draft", shared);
 

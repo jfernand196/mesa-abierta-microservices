@@ -95,8 +95,15 @@ export function createAgent(deps: AgentDeps) {
         return { text: FALLBACK_TEXT.deadline, table: null, draft };
       }
 
+      const modelStarted = deps.clock();
       const turn = await conversation.next({ timeoutMs: remaining });
-      log.info("agent step", { step, outcome: turn.kind, model: turn.model, usage: turn.usage });
+      log.info("agent step", {
+        step,
+        outcome: turn.kind,
+        model: turn.model,
+        durationMs: deps.clock() - modelStarted,
+        usage: turn.usage,
+      });
 
       if (turn.kind === "final") {
         // Qué modelo respondió cada pregunta (con Gemini puede ser el de respaldo).
