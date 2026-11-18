@@ -17,7 +17,7 @@ Restricciones del reto: 6 recetas al azar, 5 unidades iniciales de cada uno de l
 1. Abre la [demo](https://d3scgggtgnodnv.cloudfront.net) y pulsa **Pedir platos** (de 1 a 500).
 2. Mira cómo avanzan los platos en el kanban: `Por iniciar → Esperando ingredientes → Comprando en la plaza → Preparando → Entregado`. El inventario, las compras y los KPIs se actualizan cada 2 s.
 3. Revisa los historiales de pedidos y compras (con filtros y exportación a CSV) y la vista de recetas.
-4. Abre **✨ Asistente** y pregunta, por ejemplo, "¿Qué compras fallaron hoy?" o "Pide 2 platos". Para pedir platos, el asistente prepara un borrador y el pedido solo se crea cuando pulsas **Confirmar pedido**.
+4. Abre **✨ Asistente** y pregunta, por ejemplo, "¿Qué compras fallaron hoy?" o "Pide 2 platos". Para pedir platos, el asistente prepara un borrador y el pedido solo se crea cuando pulsas **Confirmar pedido**. El botón de la esquina del panel empieza una conversación nueva.
 
 La base está limpia: 5 unidades de cada ingrediente y ningún pedido. Neon suspende el cómputo tras 5 minutos sin uso, así que la primera carga puede tardar unos segundos más.
 
@@ -37,7 +37,7 @@ flowchart LR
     APIGW --> DASH[dashboard-service]
 
     ORD -- order.created --> BUS((SNS<br/>event bus))
-    KIT -- ingredients.requested<br/>order.preparing / order.delivered --> BUS
+    KIT -- order.recipe_assigned<br/>ingredients.requested<br/>order.preparing / order.delivered --> BUS
     WH  -- ingredients.reserved<br/>ingredients.missing --> BUS
     MKT -- ingredients.purchased --> BUS
 
@@ -50,6 +50,8 @@ flowchart LR
     MKT -->|HTTP + reintentos| FM[(Plaza de mercado<br/>API externa)]
     AI -->|tool use| LLM[(Gemini / Claude)]
     AI -->|lectura vía API| DASH
+    AI -->|lectura vía API| MKT
+    AI -->|lectura vía API| KIT
 
     ORD --- DB[(PostgreSQL · Neon<br/>schema por servicio)]
     KIT --- DB
@@ -58,14 +60,14 @@ flowchart LR
     DASH --- DB
 ```
 
-| Servicio    | Responsabilidad                                                                          |
-| ----------- | ---------------------------------------------------------------------------------------- |
-| `orders`    | `POST /orders` (responde `202`) y proyección del estado de cada orden                    |
-| `kitchen`   | Receta aleatoria, pedido de ingredientes, preparación y entrega                          |
-| `warehouse` | Reserva atómica de todos los ingredientes del plato (todo o nada) y recepción de compras |
-| `market`    | Compras en la plaza con reintentos y backoff; registra cada intento, incluidos los de 0  |
-| `dashboard` | Proyección de lectura: un solo `GET /dashboard` con todo lo que muestra la pantalla      |
-| `ai`        | Agente con herramientas de lectura y `propose_order` con confirmación humana             |
+| Servicio    | Responsabilidad                                                                                                            |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `orders`    | `POST /orders` (responde `202`) y proyección del estado de cada orden                                                      |
+| `kitchen`   | Receta aleatoria, pedido de ingredientes, preparación y entrega                                                            |
+| `warehouse` | Reserva atómica de todos los ingredientes del plato (todo o nada) y recepción de compras                                   |
+| `market`    | Compras en la plaza con reintentos y backoff; registra cada intento, incluidos los de 0                                    |
+| `dashboard` | Proyección de lectura: un solo `GET /dashboard` con todo lo que muestra la pantalla                                        |
+| `ai`        | Agente con herramientas de lectura (por las APIs de dashboard, market y kitchen) y `propose_order` con confirmación humana |
 
 Flujo de un plato, contrato de los eventos y modelo de datos: [PLANNING §3 y §4](docs/PLANNING.md#3-arquitectura).
 
@@ -101,6 +103,8 @@ web/               dashboard (React + Vite + Tailwind)
 db/migrations/     SQL por schema (dbmate)
 scripts/           migraciones, build del dashboard, E2E, carga, integración y limpieza
 docs/              PLANNING.md y AI.md
+.claude/           permisos y skills de Claude Code para este repo
+CLAUDE.md          convenciones del repo para el agente
 ```
 
 ## Cómo correrlo
@@ -193,7 +197,7 @@ Desarrollé el proyecto con **Claude Code**, el agente de Anthropic que trabaja 
 
 **Cómo lo configuré para este repo:**
 
-- **[`CLAUDE.md`](CLAUDE.md):** las convenciones que el agente lee al empezar cada sesión: stack y versiones (TypeScript 6, sin frameworks HTTP), estructura del monorepo, separación `domain` / `infra` / `handlers`, consumidores idempotentes, validación de toda entrada externa, secretos solo en SSM, commits pequeños con _conventional commits_, `npm run check:fast` antes de cada commit, y la regla de pedirme confirmación antes de cualquier `cdk deploy`, `cdk destroy` o cambio en Neon.
+- **[`CLAUDE.md`](CLAUDE.md):** las convenciones que el agente lee al empezar cada sesión: stack y versiones (TypeScript 6, sin frameworks HTTP), estructura del monorepo, separación `domain` / `infra` / `handlers`, consumidores idempotentes, validación de toda entrada externa, secretos solo en SSM, commits pequeños con _conventional commits_, `npm run check:fast` antes de cada commit (leyendo su salida completa, sin filtrarla), publicar eventos solo por el outbox, y la regla de pedirme confirmación antes de cualquier `cdk deploy`, `cdk destroy` o cambio en Neon.
 - **Skills del proyecto** ([`.claude/skills/`](.claude/skills)), procedimientos que el agente sigue paso a paso:
   - **`nuevo-servicio`:** cómo agregar un microservicio completo (carpetas, workspace, migración con schema y rol, contraseña en SSM, stack de CDK, cola con DLQ, consumidor idempotente con outbox, tests y despliegue con confirmación), tomando `orders` y `kitchen` como referencia viva. Así `warehouse`, `market` y `dashboard` salieron con la misma forma.
   - **`revisar-cambios`:** la revisión de cierre de cada día. Corre los checks, revisa el diff desde el último tag `revision/*` contra una lista fija sacada de `CLAUDE.md` y reporta una tabla de hallazgo, prioridad y propuesta. Es de solo lectura: no cambia nada sin mi aprobación.
@@ -213,7 +217,9 @@ Desarrollé el proyecto con **Claude Code**, el agente de Anthropic que trabaja 
 
 - **Abuso de `POST /orders`.** La API es pública por requisito del reto y `POST /orders` acepta hasta 500 platos por petición. Hoy la protegen la validación de `quantity`, el _throttling_ del stage de API Gateway (20 req/s, ráfaga 50) y la concurrencia máxima de 5 de `market-service`, que cuida a la plaza aunque lleguen miles de platos; aun así, un cliente podría crear muchos platos en poco tiempo. **En producción:** AWS WAF delante de la API con una regla _rate-based_ por IP (p. ej. 10 pedidos cada 5 minutos) y autenticación (p. ej. Cognito). Detalle en [`docs/PLANNING.md` §8.1 y §13](docs/PLANNING.md).
 - **Historiales paginados en el navegador.** Los historiales de pedidos y compras traen los últimos 100 registros de `GET /orders` y `GET /purchases` y filtran y paginan en el navegador. Con más de 100 pedidos o intentos de compra, los más antiguos no aparecen en esas vistas (siguen en la base y cuentan en los KPIs del dashboard). **En producción:** paginación y filtros en el servidor (ver mejoras futuras).
-- **Plan gratuito de Gemini.** El asistente usa Gemini en su plan gratuito (ADR-16). **Cuota:** si un modelo responde 429, el agente pasa al siguiente de `GEMINI_MODELS`; si se agotan todos, el gerente ve "El asistente está ocupado, intenta en un minuto." **Datos:** en el plan gratuito Google usa el contenido para mejorar sus productos; se acepta solo porque son datos ficticios de una demo, sin datos personales. **En producción:** plan de pago de Gemini o Claude (ya implementado detrás de la misma interfaz `LlmClient`), que no entrenan con el contenido.
+- **Plan gratuito de Gemini.** El asistente usa Gemini en su plan gratuito (ADR-16). **Cuota:** si un modelo responde 429, o no responde en 10 s, el agente pasa al siguiente de `GEMINI_MODELS`; si se agotan todos, el gerente ve "El asistente está ocupado, intenta en un minuto." **Datos:** en el plan gratuito Google usa el contenido para mejorar sus productos; se acepta solo porque son datos ficticios de una demo, sin datos personales. **En producción:** plan de pago de Gemini o Claude (ya implementado detrás de la misma interfaz `LlmClient`), que no entrenan con el contenido.
+- **Latencia del asistente.** Cada pregunta tarda de 5 a 9 s. Medido el 18 de noviembre de 2026: el tiempo está en las llamadas a Gemini (de 0,8 a 9 s cada una), no en las herramientas (de 0,04 a 0,5 s) ni en el razonamiento: `gemini-3.5-flash-lite` usa 0 tokens de razonamiento y fijar `thinkingLevel: "minimal"` no cambió los tiempos. Es la latencia del plan gratuito. **En producción:** un plan de pago de Gemini o un modelo más rápido.
+- **Un 503 de Gemini no pasa al modelo de respaldo.** El agente solo cambia de modelo con un 429 o un timeout de 10 s; un 503 por alta demanda (visto el 18 de noviembre) llega al gerente como "El asistente no está disponible". No está resuelto; la propuesta está en [`docs/PLANNING.md` §13.1](docs/PLANNING.md).
 
 ## Mejoras futuras
 
@@ -221,6 +227,7 @@ Desarrollé el proyecto con **Claude Code**, el agente de Anthropic que trabaja 
 - **WebSocket** (API Gateway WebSocket) en lugar del _polling_ cada 2 s, para empujar los cambios al dashboard en cuanto ocurren (ADR-06).
 - **Paginación y filtros en el servidor** para los historiales de pedidos y compras, con cursor y rango de fechas, en vez de los últimos 100 en el navegador.
 - **AWS WAF y autenticación:** regla _rate-based_ por IP delante de la API y login del gerente (p. ej. Cognito), que cierran el riesgo de abuso de `POST /orders`.
+- **Respaldo de modelo ante un 503 de Gemini** y **registrar la duración de cada llamada al modelo** en el log `agent step`, para medir la latencia del asistente sin estimarla desde las marcas de tiempo.
 - **`dbMs` y `marketMs` en los logs**, para separar dentro de cada invocación el tiempo en PostgreSQL del tiempo en la plaza; hoy la duración sale de las métricas de Lambda ([PLANNING §9](docs/PLANNING.md#9-calidad-pruebas-y-observabilidad)).
 - **Reportes programados:** un resumen al cierre de la jornada (platos entregados, tiempo promedio, compras e intentos fallidos, ingredientes agotados) generado con EventBridge Scheduler a partir de la proyección del dashboard.
 - **WhatsApp:** enviar ese resumen y las alertas (ingrediente agotado, compras que no avanzan) al gerente por WhatsApp, y permitirle consultar al asistente desde ahí.

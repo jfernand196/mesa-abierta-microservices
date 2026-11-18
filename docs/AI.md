@@ -1,6 +1,6 @@
 # Asistente de IA de Mesa Abierta
 
-Este documento explica qué hace el asistente, para qué caso de uso existe, cómo está construido y por qué aporta valor real. Las decisiones de diseño están en `docs/PLANNING.md` (§7, ADR-07, ADR-14 y ADR-15).
+Este documento explica qué hace el asistente, para qué caso de uso existe, cómo está construido y por qué aporta valor real. Las decisiones de diseño están en `docs/PLANNING.md` (§7, ADR-07, ADR-14, ADR-15 y ADR-16).
 
 ## Caso de uso
 
@@ -12,7 +12,7 @@ El gerente de la jornada no es técnico y está en pleno evento, muchas veces de
 - "¿Qué receta lleva más pollo?"
 - "Pide 2 platos"
 
-El botón **✨ Asistente** abre un panel lateral. En el estado vacío muestra preguntas sugeridas; cada respuesta trae un texto corto y, cuando hay una lista, una **tabla exportable a CSV**. Si el gerente pide platos, el asistente prepara un **borrador** y el pedido real solo se crea cuando él pulsa **Confirmar pedido**.
+El botón **✨ Asistente** abre un panel lateral. Sobre el campo de texto siempre hay una fila de **preguntas sugeridas** (botones pequeños que se deslizan de lado en celular) que no repite las que el gerente ya hizo. Un botón **Nueva conversación** (ícono de reinicio, junto a la X) limpia el chat, genera otro `conversationId` y devuelve la bienvenida con todas las sugerencias; está deshabilitado si el chat está vacío o mientras el asistente responde. Cada respuesta trae un texto corto y, cuando hay una lista, una **tabla exportable a CSV**. Si el gerente pide platos, el asistente prepara un **borrador** y el pedido real solo se crea cuando él pulsa **Confirmar pedido**.
 
 ## Por qué un agente con herramientas y no un chatbot
 
@@ -61,23 +61,23 @@ Bucle propio que no depende del proveedor: habla con la interfaz `LlmClient` (AD
 
 **Privacidad:** en el plan gratuito de Gemini, Google usa el contenido para mejorar sus productos. Se acepta solo porque son datos de prueba sin datos personales; con datos reales se usaría un plan de pago.
 
-| Tool                   | Fuente (ADR-14)                         | Para qué                                                                  |
-| ---------------------- | --------------------------------------- | ------------------------------------------------------------------------- |
-| `get_inventory`        | `GET /dashboard` (dashboard-service)    | Stock actual de los 10 ingredientes                                       |
-| `get_orders_summary`   | `GET /dashboard/orders/summary?from&to` | Órdenes por estado y por receta, y tiempo promedio de entrega, por rango  |
-| `get_purchase_history` | `GET /purchases` (market-service)       | Intentos de compra, incluidos los fallidos; filtros por ingrediente y hoy |
-| `get_recipes`          | `GET /recipes` (kitchen-service)        | Recetas con sus ingredientes                                              |
-| `propose_order`        | DynamoDB (borrador)                     | Deja un borrador de pedido para confirmar con un clic                     |
+| Tool                   | Fuente (ADR-14)                         | Para qué                                                                                 |
+| ---------------------- | --------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `get_inventory`        | `GET /dashboard` (dashboard-service)    | Stock de los 10 ingredientes, con las listas `outOfStock` y `lowStock` ya calculadas     |
+| `get_orders_summary`   | `GET /dashboard/orders/summary?from&to` | Órdenes por estado y por receta, y tiempo promedio de entrega, por rango                 |
+| `get_purchase_history` | `GET /purchases` (market-service)       | Intentos de compra, incluidos los fallidos; filtros por ingrediente, solo fallidos y hoy |
+| `get_recipes`          | `GET /recipes` (kitchen-service)        | Recetas con sus ingredientes                                                             |
+| `propose_order`        | DynamoDB (borrador)                     | Deja un borrador de pedido para confirmar con un clic                                    |
 
 Las tools leen por las **APIs HTTP** de los servicios y nunca por el schema de otro servicio. La proyección de dashboard no tiene las compras fallidas, que solo viven en market; leerlas por su API evita cambiar el contrato de eventos (ADR-14).
 
 ### Límites y seguridad
 
-- **Entrada:** pregunta de 1 a 500 caracteres; historial de máximo 10 turnos de 2000 caracteres; `conversationId` UUID. Todo se valida antes de llamar al modelo.
+- **Entrada:** pregunta de 1 a 500 caracteres; historial de máximo 20 turnos (las últimas 10 preguntas con sus respuestas) de 2000 caracteres cada uno; `conversationId` UUID. Todo se valida antes de llamar al modelo.
 - **Pasos del agente:** máximo 6 llamadas al modelo por pregunta y 24 s en total, porque API Gateway corta a los 30 s. Si se agota, el asistente lo dice y sugiere una pregunta más concreta.
 - **Respuestas de las tools y del modelo:** se validan antes de usarse. Una tabla malformada se descarta y se muestra solo el texto.
 - **Throttling de `POST /ai/ask`:** contadores atómicos en DynamoDB por ventana de un minuto: 10 preguntas por IP y 60 en total (protege la cuota del modelo), además del límite general del stage de API Gateway. Responde 429 con el formato de error común.
-- **Cálculos exactos en el código, no en el modelo:** fechas, sumas y conteos los hace el backend. Las tools entregan las horas ya en hora de Bogotá (`createdAtBogota`, `from`/`to` del resumen, vencimiento del borrador), filtran "hoy" con la medianoche de Bogotá y traen `count` y `total` calculados; el prompt le pide al modelo usar esos valores tal cual. Un modelo pequeño se equivoca convirtiendo zonas horarias: Flash-Lite mostró una compra de las 8:08 a. m. como "1:08 p. m." (la hora UTC) antes de esta regla.
+- **Cálculos exactos en el código, no en el modelo:** fechas, sumas y conteos los hace el backend. Las tools entregan las horas ya en hora de Bogotá (`createdAtBogota`, `from`/`to` del resumen, vencimiento del borrador), filtran "hoy" con la medianoche de Bogotá y traen `count` y `total` calculados. `get_inventory` devuelve además `outOfStock` (stock 0) y `lowStock` (1 o 2): sin ellas, el texto de la respuesta a veces omitía ingredientes con poco stock. El prompt le pide al modelo usar esos valores y listas tal cual. Un modelo pequeño se equivoca convirtiendo zonas horarias: Flash-Lite mostró una compra de las 8:08 a. m. como "1:08 p. m." (la hora UTC) antes de esta regla.
 - **Alcance:** el prompt de sistema limita al asistente a la operación del restaurante.
 - **Modelo ocupado:** si todos los modelos responden 429 o se acaban los 24 s, el gerente ve "El asistente está ocupado, intenta en un minuto." (429).
 - **Secretos:** la API key del proveedor activo vive en SSM (`/alegra-free-lunch/ai/gemini-api-key`, SecureString) y solo la Lambda de `ask` puede leerla.
@@ -86,6 +86,21 @@ Las tools leen por las **APIs HTTP** de los servicios y nunca por el schema de o
 ### Trazabilidad
 
 Cada tool call deja una línea JSON en CloudWatch con `tool`, `input`, `durationMs`, `ok` y `conversationId`; cada paso del agente registra el resultado, el modelo y el uso de tokens, y `agent answered` dice qué modelo respondió cada pregunta. Con Logs Insights se reconstruye una conversación completa filtrando por `conversationId`.
+
+### Latencia
+
+Una pregunta tarda de 5 a 9 s, y el tiempo no está en la arquitectura. Medido el 18 de noviembre de 2026:
+
+| Pregunta (producción)              | Total | Modelo, paso 1 | Herramienta | Modelo, paso 2 |
+| ---------------------------------- | ----- | -------------- | ----------- | -------------- |
+| ¿Qué ingredientes están agotados?  | 8,5 s | ~6,7 s         | 42 ms       | ~1,3 s         |
+| ¿Cuántos platos se entregaron hoy? | 8,4 s | ~1,7 s         | 476 ms      | ~5,8 s         |
+| ¿Qué compras fallaron hoy?         | 9,1 s | ~7,7 s         | 209 ms      | ~0,8 s         |
+
+- **El tiempo está en las llamadas al modelo** (de 0,8 a 9 s cada una); las herramientas tardan de 0,04 a 0,5 s y la API responde en ~0,1 s. Las cifras salen de las marcas de tiempo de los logs.
+- **No es el razonamiento interno:** `gemini-3.5-flash-lite` usa 0 tokens de razonamiento con cualquier nivel, y fijar `thinkingLevel: "minimal"` no cambió los tiempos (mediana por llamada de 8,6 s por defecto contra 8,4 s con `minimal`, en una prueba local alternando ambas configuraciones). Se probó, no mejoró nada y se revirtió. `thinkingBudget: 0` no es válido en este modelo.
+- **Es la latencia del plan gratuito de Gemini**, que además responde 503 por alta demanda; hoy un 503 no pasa al modelo de respaldo (PLANNING §13.1).
+- **Para mejorar:** un plan de pago o un modelo más rápido (`GEMINI_MODELS`), y registrar la duración de cada llamada al modelo en el log `agent step`.
 
 ### Borradores (ADR-15)
 
@@ -134,4 +149,5 @@ La respuesta trae `draft: { id, dishes: 2, expiresAt }`. El primer `POST /ai/dra
 - **WhatsApp:** el mismo agente detrás de un número de WhatsApp Business, para que el gerente pregunte sin abrir el tablero.
 - **Reportes programados:** un resumen al cierre de la jornada (platos entregados, compras fallidas, ingredientes agotados) enviado por correo o WhatsApp, con las mismas tools y EventBridge Scheduler.
 - **Respuestas en streaming** para mostrar el texto mientras se genera.
+- **Respaldo de modelo ante un 503** de Gemini, tratándolo como un 429.
 - **Historial completo de compras con filtro por fecha** en market, para no depender de los últimos 100 intentos.
