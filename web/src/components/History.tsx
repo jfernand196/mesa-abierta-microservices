@@ -2,7 +2,7 @@ import type { Order, OrderStatus, Purchase, Recipe } from "@alegra-free-lunch/sh
 import { X } from "lucide-react";
 import { useState, type RefObject } from "react";
 import { useResource, type HistoryTab, type OrdersFilter, type Resource } from "../hooks";
-import { api } from "../lib/api";
+import { api, HISTORY_LIMIT } from "../lib/api";
 import { formatDateTime, formatWhen, INGREDIENT_LABELS, shortId, STATUS_LABELS } from "../labels";
 import { deliveryMs, ordersSummary, ordersTruncationNote, purchasesSummary } from "../lib/summary";
 import { formatDuration } from "../lib/time";
@@ -14,8 +14,6 @@ import { Button } from "./ui/button";
 import { Card } from "./Card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "./ui/tabs";
 
-const NOTE = "últimos 100";
-
 const purchaseColumns: TableColumn<Purchase>[] = [
   {
     key: "createdAt",
@@ -25,7 +23,7 @@ const purchaseColumns: TableColumn<Purchase>[] = [
     render: (p) => formatWhen(p.createdAt),
   },
   { key: "ingredient", header: "Ingrediente", value: (p) => INGREDIENT_LABELS[p.ingredient] },
-  { key: "requested", header: "Pedido", value: (p) => p.requested },
+  { key: "requested", header: "Solicitado", value: (p) => p.requested },
   { key: "quantitySold", header: "Vendido", value: (p) => p.quantitySold },
   { key: "attempt", header: "Intento", value: (p) => p.attempt },
   {
@@ -39,7 +37,7 @@ const purchaseColumns: TableColumn<Purchase>[] = [
         <StatusBadge level="out">Sin venta</StatusBadge>
       ),
   },
-  { key: "orderId", header: "Orden", value: (p) => p.orderId, render: (p) => shortId(p.orderId) },
+  { key: "orderId", header: "N.º", value: (p) => p.orderId, render: (p) => shortId(p.orderId) },
 ];
 
 function orderColumns(recipeNames: Map<string, string>): TableColumn<Order>[] {
@@ -85,7 +83,8 @@ function PurchasesTab() {
       columns={purchaseColumns}
       rowKey={(p) => p.id}
       filename="compras.csv"
-      note={NOTE}
+      noun={["intento", "intentos"]}
+      limit={HISTORY_LIMIT}
       summary={purchasesSummary}
       empty={
         <EmptyState message="Aún no hay compras. La plaza de mercado compra cuando a la bodega le falta un ingrediente." />
@@ -132,7 +131,8 @@ function OrdersTab({ recipeNames, onStart, initialStatus, total }: OrdersTabProp
       columns={orderColumns(recipeNames)}
       rowKey={(o) => o.id}
       filename="pedidos.csv"
-      note={NOTE}
+      noun={["pedido", "pedidos"]}
+      limit={HISTORY_LIMIT}
       summary={ordersSummary}
       notice={ordersTruncationNote(data?.length ?? 0, total)}
       filters={
@@ -213,6 +213,7 @@ export function History({
               columns={recipeColumns}
               rowKey={(r) => r.id}
               filename="recetas.csv"
+              noun={["receta", "recetas"]}
               empty={<EmptyState message="El catálogo de recetas está vacío." />}
             />
           </TabsContent>

@@ -4,8 +4,8 @@ import { stockLevel, type StockLevel } from "../lib/stock";
 import { cn } from "../lib/utils";
 import { StatusBadge } from "./StatusBadge";
 
-/** Escala mínima de las barras: el stock inicial del enunciado (5). */
-const MIN_SCALE = 5;
+/** Escala fija de las barras (0 a 20, llenas por encima): no cambia según el ingrediente con más stock. */
+const BAR_MAX = 20;
 
 const FILL: Record<StockLevel, string> = {
   ok: "bg-gray-500",
@@ -17,7 +17,6 @@ const LABEL: Partial<Record<StockLevel, string>> = { low: "Poco stock", out: "Ag
 
 /** Inventario en barras: neutras con stock; ámbar con poco stock y rojo agotado, con ícono y texto. */
 export function Inventory({ inventory }: { inventory: DashboardStock[] }) {
-  const scale = Math.max(MIN_SCALE, ...inventory.map((i) => i.quantity));
   return (
     <ul className="grid gap-x-10 gap-y-3 lg:grid-cols-2">
       {inventory.map(({ ingredient, quantity }) => {
@@ -40,7 +39,7 @@ export function Inventory({ inventory }: { inventory: DashboardStock[] }) {
                   "block h-full rounded-full transition-[width] duration-500",
                   FILL[level],
                 )}
-                style={{ width: `${(quantity / scale) * 100}%` }}
+                style={{ width: `${Math.min(quantity / BAR_MAX, 1) * 100}%` }}
               />
             </span>
             <span className="text-right font-semibold tabular-nums">{formatNumber(quantity)}</span>

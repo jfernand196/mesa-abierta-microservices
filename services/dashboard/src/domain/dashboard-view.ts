@@ -22,6 +22,7 @@ export const DASHBOARD_TIME_ZONE = "America/Bogota";
 export interface DashboardSnapshot {
   ordersByStatus: Partial<Record<OrderStatus, number>>;
   purchasesToday: number;
+  avgDeliverySeconds: number | null;
   inventory: DashboardStock[];
   activeOrders: DashboardOrder[];
   recentOrders: DashboardOrder[];
@@ -40,6 +41,7 @@ export function buildDashboardView(snapshot: DashboardSnapshot): DashboardView {
       delivered: ordersByStatus.DELIVERED,
       purchasesToday: snapshot.purchasesToday,
       outOfStock: snapshot.inventory.filter((item) => item.quantity === 0).length,
+      avgDeliverySeconds: snapshot.avgDeliverySeconds,
     },
     ordersByStatus,
     activeOrders: snapshot.activeOrders,

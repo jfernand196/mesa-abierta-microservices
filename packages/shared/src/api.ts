@@ -91,6 +91,8 @@ export interface DashboardKpis {
   purchasesToday: number;
   /** Ingredientes con stock en 0. */
   outOfStock: number;
+  /** Segundos promedio de pedido a entrega de las órdenes entregadas; `null` si no hay. */
+  avgDeliverySeconds: number | null;
 }
 
 /** `GET /dashboard`: todo lo que muestra la pantalla (PLANNING §6, ADR-06 y ADR-10). */

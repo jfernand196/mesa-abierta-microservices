@@ -2,7 +2,7 @@ import { ChevronLeft, ChevronRight, Download, Search } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import type { Resource } from "../hooks";
 import { downloadCsv, toCsv } from "../lib/csv";
-import { filterRows, paginate, type Column, type Page } from "../lib/table";
+import { countLabel, filterRows, paginate, type Column, type Page } from "../lib/table";
 import { EmptyState } from "./EmptyState";
 import { Button } from "./ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "./ui/table";
@@ -18,7 +18,10 @@ interface DataTableProps<T> {
   rowKey: (row: T) => string | number;
   filename: string;
   empty: ReactNode;
-  note?: string;
+  /** Cómo se llaman las filas: "intento", "intentos". */
+  noun: readonly [singular: string, plural: string];
+  /** Máximo que trae el servidor; al alcanzarlo, el conteo avisa que son los últimos. */
+  limit?: number;
   /** Texto sobre la tabla, calculado con las filas que deja el filtro. */
   summary?: (rows: T[]) => string;
   /** Etiquetas de filtros activos (p. ej. "Estado: Entregado"), debajo de la búsqueda. */
@@ -29,17 +32,14 @@ interface DataTableProps<T> {
 
 interface PagerProps {
   page: Page<unknown>;
-  note?: string;
+  label: string;
   onPage: (page: number) => void;
 }
 
-function Pager({ page, note, onPage }: PagerProps) {
+function Pager({ page, label, onPage }: PagerProps) {
   return (
     <div className="flex flex-wrap items-center gap-2 text-sm text-gray-600">
-      <span className="mr-auto">
-        {page.total} {page.total === 1 ? "fila" : "filas"}
-        {note ? ` · ${note}` : ""}
-      </span>
+      <span className="mr-auto">{label}</span>
       <Button variant="ghost" disabled={page.page <= 1} onClick={() => onPage(page.page - 1)}>
         <ChevronLeft aria-hidden="true" /> Anterior
       </Button>
@@ -129,6 +129,8 @@ function Overview({
   );
 }
 
+const LOADING = <p className="py-10 text-center text-sm text-gray-500">Cargando…</p>;
+
 /** Historial con filtro, paginación de a 10 y CSV de lo filtrado (PLANNING §6). */
 export function DataTable<T>({
   resource,
@@ -136,7 +138,8 @@ export function DataTable<T>({
   rowKey,
   filename,
   empty,
-  note,
+  noun,
+  limit,
   summary,
   filters,
   notice,
@@ -146,14 +149,11 @@ export function DataTable<T>({
   const rows = resource.data ?? [];
   const filtered = filterRows(rows, columns, query);
   const current = paginate(filtered, page);
+  const label = countLabel({ shown: filtered.length, loaded: rows.length, limit, noun });
 
   let body: ReactNode;
   if (rows.length === 0) {
-    body = resource.loading ? (
-      <p className="py-10 text-center text-sm text-gray-500">Cargando…</p>
-    ) : (
-      empty
-    );
+    body = resource.loading ? LOADING : empty;
   } else if (filtered.length === 0) {
     body = (
       <EmptyState
@@ -167,7 +167,7 @@ export function DataTable<T>({
       <>
         <Overview notice={notice} summary={summary?.(filtered)} />
         <Rows rows={current.rows} columns={columns} rowKey={rowKey} />
-        <Pager page={current} {...(note ? { note } : {})} onPage={setPage} />
+        <Pager page={current} label={label} onPage={setPage} />
       </>
     );
   }

@@ -1,7 +1,9 @@
 import type { Order, Purchase } from "@alegra-free-lunch/shared/api";
 import { describe, expect, it } from "vitest";
 import { formatWhen } from "../src/labels";
+import { countLabel } from "../src/lib/table";
 import {
+  avgDeliveryLabel,
   ordersSummary,
   ordersTruncationNote,
   purchasesSummary,
@@ -76,5 +78,28 @@ describe("aviso de pedidos recortados", () => {
   it("el total de pedidos suma todos los estados", () => {
     const byStatus = { PENDING: 1, WAITING_INGREDIENTS: 2, BUYING: 3, PREPARING: 4, DELIVERED: 5 };
     expect(totalOrders(byStatus)).toBe(15);
+  });
+});
+
+describe("textos de conteo y KPI", () => {
+  const noun = ["intento", "intentos"] as const;
+
+  it("avisa que son los últimos 100 solo cuando se alcanza el límite", () => {
+    expect(countLabel({ shown: 100, loaded: 100, limit: 100, noun })).toBe(
+      "Mostrando los últimos 100 intentos",
+    );
+    expect(countLabel({ shown: 12, loaded: 100, limit: 100, noun })).toBe(
+      "12 de los últimos 100 intentos",
+    );
+  });
+
+  it("con pocas filas cuenta con singular y plural, sin hablar de límite", () => {
+    expect(countLabel({ shown: 1, loaded: 1, limit: 100, noun })).toBe("1 intento");
+    expect(countLabel({ shown: 6, loaded: 6, noun: ["receta", "recetas"] })).toBe("6 recetas");
+  });
+
+  it("el KPI de entregados dice el promedio, o que aún no hay entregas", () => {
+    expect(avgDeliveryLabel(15)).toBe("en 15 s promedio");
+    expect(avgDeliveryLabel(null)).toBe("sin entregas aún");
   });
 });

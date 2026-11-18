@@ -24,6 +24,9 @@ SELECT
   (SELECT count(*)::int FROM dashboard.purchases
     WHERE purchased_at >= date_trunc('day', now() AT TIME ZONE $1) AT TIME ZONE $1
   ) AS "purchasesToday",
+  (SELECT round(avg(extract(epoch FROM delivered_at - created_at)))::int
+     FROM dashboard.orders WHERE delivered_at IS NOT NULL
+  ) AS "avgDeliverySeconds",
   (SELECT COALESCE(json_agg(i ORDER BY i.ingredient), '[]')
      FROM (SELECT ingredient, quantity, stock_version AS "stockVersion", updated_at AS "updatedAt"
              FROM dashboard.inventory) i
@@ -66,6 +69,7 @@ export async function readSnapshot(pool: Pool): Promise<DashboardSnapshot> {
   return {
     ordersByStatus: row.ordersByStatus,
     purchasesToday: row.purchasesToday,
+    avgDeliverySeconds: row.avgDeliverySeconds,
     inventory: row.inventory.map((item): DashboardStock => ({
       ...item,
       updatedAt: iso(item.updatedAt),

@@ -346,7 +346,7 @@ Principio rector, tomado de Alegra: **"lo hacemos fácil y práctico"**. Una acc
 
 ```
 ┌─────────────┬─────────────┬─────────────┬─────────────┐
-│ En prepar.  │ Entregados  │ Compras hoy │ Agotados    │  ← KPIs
+│ En curso    │ Entregados  │ Compras hoy │ Agotados    │  ← KPIs
 ├─────────────┴─────────────┴─────────────┴─────────────┤
 │  [ Cantidad: 50 ]  [ 🍽 Pedir platos ]                 │  ← acción principal
 ├────────────────────────────┬──────────────────────────┤

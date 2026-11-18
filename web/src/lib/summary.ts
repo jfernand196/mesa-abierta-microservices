@@ -55,3 +55,9 @@ export function ordersTruncationNote(
   if (total === undefined || total <= loaded) return undefined;
   return `Mostrando los últimos ${formatNumber(loaded)} de ${formatNumber(total)} pedidos`;
 }
+
+/** Línea bajo "Entregados": lo que tarda en promedio un plato desde que se pide. */
+export function avgDeliveryLabel(seconds: number | null | undefined): string {
+  if (seconds === null || seconds === undefined) return "sin entregas aún";
+  return `en ${formatDuration(seconds * 1000)} promedio`;
+}

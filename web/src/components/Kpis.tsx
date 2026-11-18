@@ -1,6 +1,7 @@
 import type { DashboardKpis } from "@alegra-free-lunch/shared/api";
 import { ChefHat, CircleCheckBig, PackageX, ShoppingBasket } from "lucide-react";
 import { formatNumber } from "../labels";
+import { avgDeliveryLabel } from "../lib/summary";
 
 const TILES = [
   { key: "inProgress", label: "En curso", Icon: ChefHat },
@@ -22,6 +23,11 @@ export function Kpis({ kpis }: { kpis?: DashboardKpis }) {
           <p className="mt-2 text-3xl font-semibold sm:text-4xl">
             {kpis ? formatNumber(kpis[key]) : "—"}
           </p>
+          {key === "delivered" && kpis && (
+            <p className="mt-1 text-xs text-gray-600">
+              {avgDeliveryLabel(kpis.avgDeliverySeconds)}
+            </p>
+          )}
         </div>
       ))}
     </section>

@@ -24,7 +24,13 @@ describe("GET /dashboard", () => {
 
     expect(res.statusCode).toBe(200);
     const view = JSON.parse(res.body ?? "") as DashboardView;
-    expect(view.kpis).toEqual({ inProgress: 0, delivered: 0, purchasesToday: 0, outOfStock: 0 });
+    expect(view.kpis).toEqual({
+      inProgress: 0,
+      delivered: 0,
+      purchasesToday: 0,
+      outOfStock: 0,
+      avgDeliverySeconds: null,
+    });
     expect(view.inventory).toHaveLength(10);
     expect(view.inventory.every((i) => i.quantity === 5 && i.stockVersion === 0)).toBe(true);
     expect(view.inventory.map((i) => i.ingredient)).toEqual(
@@ -45,6 +51,20 @@ describe("GET /dashboard", () => {
 
     expect(view.kpis.purchasesToday).toBe(1);
     expect(view.recentPurchases.map((p) => p.ingredient)).toEqual(["tomato", "lemon"]);
+  });
+
+  it("promedia el tiempo de pedido a entrega solo de las órdenes entregadas", async () => {
+    await db.exec(
+      `INSERT INTO dashboard.orders (order_id, batch_id, status, created_at, updated_at, delivered_at) VALUES
+         (gen_random_uuid(), gen_random_uuid(), 'DELIVERED', now() - interval '60 seconds', now(), now() - interval '50 seconds'),
+         (gen_random_uuid(), gen_random_uuid(), 'DELIVERED', now() - interval '60 seconds', now(), now() - interval '30 seconds'),
+         (gen_random_uuid(), gen_random_uuid(), 'BUYING', now() - interval '60 seconds', now(), NULL)`,
+    );
+    const handle = createGetDashboardHandler({ readSnapshot: () => readSnapshot(asPool(db)) });
+
+    const view = JSON.parse((await handle(event)).body ?? "") as DashboardView;
+
+    expect(view.kpis.avgDeliverySeconds).toBe(20);
   });
 
   it("responde 500 sin exponer el error interno", async () => {

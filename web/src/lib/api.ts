@@ -39,7 +39,7 @@ export function parseQuantity(raw: string): number | null {
 }
 
 /** Los historiales traen lo más reciente que permite cada endpoint (máximo 100). */
-const HISTORY_LIMIT = 100;
+export const HISTORY_LIMIT = 100;
 
 export const api = {
   dashboard: () => request<DashboardView>("/dashboard"),

@@ -87,6 +87,7 @@ describe("buildDashboardView", () => {
   const snapshot: DashboardSnapshot = {
     ordersByStatus: { PENDING: 2, BUYING: 1, DELIVERED: 4 },
     purchasesToday: 3,
+    avgDeliverySeconds: 15,
     inventory: [
       { ingredient: "lemon", quantity: 0, stockVersion: 2, updatedAt: AT },
       { ingredient: "tomato", quantity: 5, stockVersion: 0, updatedAt: AT },
@@ -96,12 +97,13 @@ describe("buildDashboardView", () => {
     recentPurchases: [],
   };
 
-  it("calcula los KPIs: sin entregar, entregados, compras de hoy y agotados", () => {
+  it("calcula los KPIs: sin entregar, entregados, compras de hoy, agotados y tiempo promedio", () => {
     expect(buildDashboardView(snapshot).kpis).toEqual({
       inProgress: 3,
       delivered: 4,
       purchasesToday: 3,
       outOfStock: 1,
+      avgDeliverySeconds: 15,
     });
   });
 

@@ -41,3 +41,23 @@ function normalize(text: string): string {
     .replace(/\p{Diacritic}/gu, "")
     .toLowerCase();
 }
+
+interface CountLabelInput {
+  /** Filas que deja el filtro. */
+  shown: number;
+  /** Filas cargadas del servidor, antes de filtrar. */
+  loaded: number;
+  /** Máximo que trae el servidor; si se alcanza, puede haber más. */
+  limit?: number | undefined;
+  noun: readonly [singular: string, plural: string];
+}
+
+/** "Mostrando los últimos 100 intentos"; con filtro, "12 de los últimos 100 intentos". */
+export function countLabel({ shown, loaded, limit, noun }: CountLabelInput): string {
+  if (limit !== undefined && loaded >= limit) {
+    return shown < loaded
+      ? `${shown} de los últimos ${limit} ${noun[1]}`
+      : `Mostrando los últimos ${limit} ${noun[1]}`;
+  }
+  return `${shown} ${shown === 1 ? noun[0] : noun[1]}`;
+}
