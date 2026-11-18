@@ -14,15 +14,6 @@ export const SUGGESTIONS = [
   "Pide 2 platos",
 ];
 
-/** A partir de este tiempo de espera el texto pasa de "consultando" a "preparando". */
-export const THINKING_SLOW_MS = 3000;
-
-/** Texto mientras el asistente responde: general, sin nombrar herramientas; cambia solo en el navegador. */
-export const thinkingText = (elapsedMs: number): string =>
-  elapsedMs < THINKING_SLOW_MS
-    ? "Consultando los datos del restaurante..."
-    : "Preparando la respuesta...";
-
 const sameQuestion = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 /** Sugerencias que el gerente aún no ha preguntado en esta conversación. */

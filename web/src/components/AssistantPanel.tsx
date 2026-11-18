@@ -9,8 +9,6 @@ import {
   historyOf,
   isExpired,
   remainingSuggestions,
-  THINKING_SLOW_MS,
-  thinkingText,
   tableColumns,
   type ChatMessage,
 } from "../lib/assistant";
@@ -140,16 +138,6 @@ function Suggestions({ questions, disabled, onPick }: SuggestionsProps) {
   );
 }
 
-/** Se monta al empezar a esperar y se desmonta al responder: el reloj arranca de cero cada vez. */
-function ThinkingStatus() {
-  const [slow, setSlow] = useState(false);
-  useEffect(() => {
-    const timer = window.setTimeout(() => setSlow(true), THINKING_SLOW_MS);
-    return () => window.clearTimeout(timer);
-  }, []);
-  return <p className="text-sm text-gray-500">{thinkingText(slow ? THINKING_SLOW_MS : 0)}</p>;
-}
-
 function Bubble({ message, onConfirm }: DraftCardProps) {
   const mine = message.role === "user";
   return (
@@ -265,7 +253,7 @@ export function AssistantPanel({ open, onOpenChange, onOrdered }: AssistantPanel
             {messages.map((message) => (
               <Bubble key={message.id} message={message} onConfirm={confirm} />
             ))}
-            {thinking ? <ThinkingStatus /> : null}
+            {thinking ? <p className="text-sm text-gray-500">Consultando los datos…</p> : null}
             <div ref={endRef} />
           </div>
 

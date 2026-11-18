@@ -5,8 +5,6 @@ import {
   historyOf,
   remainingSuggestions,
   SUGGESTIONS,
-  THINKING_SLOW_MS,
-  thinkingText,
   tableColumns,
   type ChatMessage,
 } from "../src/lib/assistant";
@@ -60,11 +58,5 @@ describe("asistente", () => {
 
     expect(remainingSuggestions([])).toEqual(SUGGESTIONS);
     expect(remainingSuggestions(asked)).toEqual(SUGGESTIONS.slice(1));
-  });
-
-  it("el texto de espera cambia a los 3 s, sin nombrar herramientas", () => {
-    expect(thinkingText(0)).toBe("Consultando los datos del restaurante...");
-    expect(thinkingText(THINKING_SLOW_MS - 1)).toBe("Consultando los datos del restaurante...");
-    expect(thinkingText(THINKING_SLOW_MS)).toBe("Preparando la respuesta...");
   });
 });
