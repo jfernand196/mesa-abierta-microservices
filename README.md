@@ -89,9 +89,9 @@ Las 16 decisiones, con alternativas y motivos, están en el [registro de ADR](do
 
 ## Calidad
 
-- **Prueba de carga:** 200 platos en un solo pedido llegaron a `DELIVERED` en **33,1 s** (p50 de 23,9 s y p95 de 32,4 s por plato), con 656 intentos en la plaza (522 con compra y 134 en 0). Al terminar: ningún ingrediente negativo, inventario cuadrado con los movimientos, DLQ vacías, outbox sin pendientes, y 0 errores, 0 _throttles_ y 0 _timeouts_ de Lambda. Detalle en [PLANNING §9.1](docs/PLANNING.md#91-resultados-día-6).
+- **Prueba de carga:** 200 platos en un solo pedido llegaron a `DELIVERED` en **33,1 s** (p50 de 23,9 s y p95 de 32,4 s por plato), con 656 intentos en la plaza (522 con compra y 134 en 0). Al terminar: ningún ingrediente negativo, inventario cuadrado con los movimientos, DLQ vacías, outbox sin pendientes, y 0 errores, 0 _throttles_ y 0 _timeouts_ de Lambda. Detalle en [PLANNING §9.1](docs/PLANNING.md#91-resultados-de-las-pruebas-16-de-noviembre).
 - **Tests:** unitarios y de handlers con Vitest (PGlite para el SQL); integración contra PostgreSQL real para la concurrencia de la bodega y la idempotencia; tests de CDK sobre la infraestructura. La CI (GitHub Actions) corre todo en cada push y PR.
-- **Seguridad:** IAM de mínimo privilegio por Lambda, CORS restringido al dominio de CloudFront, _throttling_ en API Gateway y secretos solo en SSM Parameter Store. Revisión en [PLANNING §8.1](docs/PLANNING.md#81-revisión-del-día-6).
+- **Seguridad:** IAM de mínimo privilegio por Lambda, CORS restringido al dominio de CloudFront, _throttling_ en API Gateway y secretos solo en SSM Parameter Store. Revisión en [PLANNING §8.1](docs/PLANNING.md#81-revisión-de-seguridad-16-de-noviembre).
 
 ## Estructura del repositorio
 
