@@ -49,6 +49,22 @@
   }
 }
 
+/*
+ * Anillo de foco de botones y pestañas: se dibuja por dentro (inset), así ningún contenedor con
+ * overflow lo recorta, y solo con foco de teclado. Radix devuelve el foco por script tras un
+ * clic y Chrome lo trata como :focus-visible; `data-input="pointer"` (ver lib/input-modality.ts)
+ * lo oculta cuando el último input fue el mouse o el dedo. Con teclado nunca se oculta.
+ */
+@utility focus-ring {
+  &:focus-visible {
+    outline: none;
+    box-shadow: inset 0 0 0 2px var(--color-brand-700);
+  }
+  :root[data-input="pointer"] &:focus-visible {
+    box-shadow: none;
+  }
+}
+
 @layer base {
   body {
     @apply bg-gray-50 font-sans text-gray-900 antialiased;

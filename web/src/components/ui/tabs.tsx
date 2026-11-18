@@ -23,7 +23,7 @@ export function TabsTrigger({ className, ...props }: ComponentProps<typeof TabsP
   return (
     <TabsPrimitive.Trigger
       className={cn(
-        "-mb-px min-h-11 border-b-2 border-transparent px-3 text-sm font-medium text-gray-600 hover:text-gray-900 data-[state=active]:border-brand-700 data-[state=active]:text-gray-900",
+        "focus-ring -mb-px min-h-11 border-b-2 border-transparent px-3 text-sm font-medium text-gray-600 hover:text-gray-900 data-[state=active]:border-brand-700 data-[state=active]:text-gray-900",
         className,
       )}
       {...props}

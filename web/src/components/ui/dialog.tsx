@@ -25,7 +25,7 @@ export function DialogContent({
       >
         {children}
         <DialogPrimitive.Close
-          className="absolute top-4 right-4 rounded-md p-1 text-gray-500 hover:text-gray-900"
+          className="focus-ring absolute top-4 right-4 rounded-md p-1 text-gray-500 hover:text-gray-900"
           aria-label="Cerrar"
         >
           <XIcon className="size-5" />

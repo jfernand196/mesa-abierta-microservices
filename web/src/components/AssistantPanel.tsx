@@ -231,14 +231,14 @@ export function AssistantPanel({ open, onOpenChange, onOrdered }: AssistantPanel
               onClick={newConversation}
               // Vacío no hay nada que limpiar; mientras piensa, la respuesta caería en el chat nuevo.
               disabled={messages.length === 0 || thinking}
-              className="rounded-md p-1 text-gray-500 hover:text-gray-900 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:text-gray-500"
+              className="focus-ring rounded-md p-1 text-gray-500 hover:text-gray-900 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:text-gray-500"
               aria-label="Nueva conversación"
               title="Nueva conversación"
             >
               <RotateCcw className="size-5" aria-hidden="true" />
             </button>
             <DialogPrimitive.Close
-              className="rounded-md p-1 text-gray-500 hover:text-gray-900"
+              className="focus-ring rounded-md p-1 text-gray-500 hover:text-gray-900"
               aria-label="Cerrar"
             >
               <XIcon className="size-5" />
