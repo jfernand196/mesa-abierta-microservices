@@ -2,6 +2,8 @@ import type { Purchase } from "@alegra-free-lunch/shared";
 import { describe, expect, it } from "vitest";
 import { runTool, ToolInputError, type ToolPorts } from "../src/domain/tools";
 
+const stock = (ingredient: string, quantity: number) => ({ ingredient, quantity, stockVersion: 1 });
+
 const purchase = (
   ingredient: Purchase["ingredient"],
   quantitySold: number,
@@ -50,5 +52,34 @@ describe("get_purchase_history", () => {
     await expect(
       runTool("get_purchase_history", { ingredient: "pizza" }, ports, NOW),
     ).rejects.toThrow(ToolInputError);
+  });
+});
+
+describe("get_inventory", () => {
+  const inventoryPorts = {
+    inventory: () =>
+      Promise.resolve([
+        stock("lemon", 0),
+        stock("rice", 1),
+        stock("onion", 2),
+        stock("cheese", 3),
+        stock("meat", 5),
+      ]),
+  } as unknown as ToolPorts;
+
+  it("devuelve calculadas las listas de agotados y de poco stock", async () => {
+    const result = (await runTool("get_inventory", {}, inventoryPorts, NOW)) as {
+      outOfStock: { ingredient: string }[];
+      lowStock: { ingredient: string }[];
+    };
+    expect(result.outOfStock.map((i) => i.ingredient)).toEqual(["lemon"]);
+    expect(result.lowStock.map((i) => i.ingredient)).toEqual(["rice", "onion"]);
+  });
+
+  it("deja las listas vacías si todo tiene stock suficiente", async () => {
+    const full = { inventory: () => Promise.resolve([stock("meat", 5)]) } as unknown as ToolPorts;
+    const result = (await runTool("get_inventory", {}, full, NOW)) as Record<string, unknown[]>;
+    expect(result.outOfStock).toEqual([]);
+    expect(result.lowStock).toEqual([]);
   });
 });

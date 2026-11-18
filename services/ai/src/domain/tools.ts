@@ -32,7 +32,7 @@ export const TOOL_SPECS: ToolSpec[] = [
   {
     name: "get_inventory",
     description:
-      "Stock actual de los 10 ingredientes de la bodega. quantity 0 es agotado; 1 o 2 es poco stock.",
+      "Stock actual de los 10 ingredientes de la bodega. Trae ya calculadas las listas outOfStock (stock 0) y lowStock (stock 1 o 2): úsalas tal cual.",
     input_schema: { type: "object", properties: {} },
   },
   {
@@ -88,6 +88,9 @@ export const TOOL_SPECS: ToolSpec[] = [
 
 /** Error de entrada de una tool: vuelve al modelo como `is_error` para que corrija. */
 export class ToolInputError extends Error {}
+
+/** Hasta este stock un ingrediente es "poco stock" (una receta suele pedir 1 o 2). */
+export const LOW_STOCK_MAX = 2;
 
 /** Colombia no tiene horario de verano: la medianoche del gerente es siempre UTC−5. */
 const BOGOTA_OFFSET_MS = 5 * 3_600_000;
@@ -147,13 +150,18 @@ export async function runTool(
   now: Date,
 ): Promise<unknown> {
   switch (name) {
-    case "get_inventory":
+    case "get_inventory": {
+      const inventory = (await ports.inventory()).map(({ ingredient, quantity }) => ({
+        ingredient,
+        quantity,
+      }));
+      // Las listas las calcula el código, no el modelo: un modelo pequeño omitía ingredientes.
       return {
-        inventory: (await ports.inventory()).map(({ ingredient, quantity }) => ({
-          ingredient,
-          quantity,
-        })),
+        inventory,
+        outOfStock: inventory.filter((i) => i.quantity === 0),
+        lowStock: inventory.filter((i) => i.quantity >= 1 && i.quantity <= LOW_STOCK_MAX),
       };
+    }
     case "get_orders_summary": {
       const from = optionalString(input, "from");
       const to = optionalString(input, "to");
